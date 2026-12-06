@@ -1,0 +1,21 @@
+workflow: NAME
+when:
+  manual: true
+agent: agents/my-agent
+user: users/my-user
+run: suites/my-suite
+repeats: 3
+# smoke:                      # optional: run these first, stop if they fail
+#   tests:
+#     - first-test
+#   repeats: 1
+review:
+  sample: 0.1
+  always:
+    - failed
+require:
+  critical-always-pass:
+    metrics:
+      critical:
+        pass_rate:
+          equals: 1.0

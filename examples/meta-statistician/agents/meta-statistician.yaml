@@ -1,0 +1,13 @@
+agent: meta-statistician
+entry: python:d2.runner:AmsAdapter
+tools:
+  read_file: fs_read
+  run_python: python_exec
+  update_model: model_store.save
+  ask_user: ask_user
+config:
+  base_url: http://localhost:8000/v1
+  model: q8
+  reviewer: "on"
+limits:
+  max_steps: 60

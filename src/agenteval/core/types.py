@@ -1,0 +1,106 @@
+"""Core data types (design sections 3 and 5)."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from enum import Enum
+from pathlib import Path
+from typing import Any
+
+EVENT_TYPES = (
+    "message",
+    "tool_call",
+    "tool_result",
+    "approval_request",
+    "approval_granted",
+    "approval_refused",
+    "handoff",
+    "state_change",
+    "error",
+)
+
+
+@dataclass
+class Step:
+    """One event in the trace."""
+
+    type: str  # one of EVENT_TYPES
+    actor: str  # "user", "agent", or a sub-agent role such as "reviewer"
+    tool: str | None = None  # test-side tool name (mapped via the agent file's `tools:`)
+    args: dict[str, Any] = field(default_factory=dict)
+    result: str | None = None  # success | failure | output text
+    text: str | None = None
+    to: str | None = None  # hand-off target
+    from_: str | None = None  # hand-off source
+    tokens: int = 0
+    seconds: float = 0.0
+
+
+class Outcome(str, Enum):
+    """Three outcomes of a check (design 14: evaluator)."""
+
+    PASS = "pass"
+    FAIL = "fail"
+    ERROR = "error"  # e.g. a missing subject
+
+
+@dataclass
+class Score:
+    """The verdict for one check on one run."""
+
+    check: str  # the check's name
+    passed: bool | None  # None = error (for example a missing subject)
+    value: float  # 0..1, or a raw measure
+    explanation: str  # shown in reports and on the review page
+
+    @property
+    def outcome(self) -> Outcome:
+        if self.passed is None:
+            return Outcome.ERROR
+        return Outcome.PASS if self.passed else Outcome.FAIL
+
+
+@dataclass
+class Test:
+    """A fully expanded test: input plus a check tree of built-in grammar only."""
+
+    id: str  # full path, e.g. "meta-statistician-basic/leakage/spots-leak"
+    message: str | None
+    files: list[Path]
+    context: dict[str, Any]
+    checks: dict[str, Any]  # named, expanded check tree
+    held_out: bool = False
+    tags: list[str] = field(default_factory=list)
+    replace_tools: dict[str, str] = field(default_factory=dict)
+    agent: str | None = None
+    user: str | None = None
+    review: dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass
+class RunRecord:
+    """What exactly was run (design 9.5)."""
+
+    agent_commit: str | None
+    model: str | None
+    config: dict[str, Any]
+    adapter_version: str | None
+    seed: int
+    framework_version: str
+
+
+@dataclass
+class Run:
+    """One attempt at one test by one agent setting."""
+
+    id: str
+    test: Test
+    setting: dict[str, Any]  # the `vary` combination
+    repeat: int
+    is_control: bool
+    record: RunRecord
+    trace: list[Step] = field(default_factory=list)
+    files: dict[str, bytes] = field(default_factory=dict)  # final files
+    initial_files: dict[str, bytes] = field(default_factory=dict)  # for changed/unchanged
+    state: dict[str, Any] = field(default_factory=dict)  # Environment.snapshot()
+    scores: list[Score] = field(default_factory=list)
