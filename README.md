@@ -88,3 +88,5 @@ Development:
 uv venv && uv pip install -e '.[dev]'
 .venv/bin/pytest
 ```
+
+CI runs on every push, on GitHub-hosted runners: unit tests, then style (`ruff format`), then lint (`ruff check`, `mypy`). See [docs/ci.md](docs/ci.md).
