@@ -1,0 +1,15 @@
+group: NAME
+# use:
+#   - checks/my-words.yaml
+# input:                       # shared by every test below
+#   files:
+#     - data/example.csv
+tests:
+  first-test:
+    description: One line saying what this test checks
+    input:
+      message: What the user asks the agent
+    expect:
+      gives-an-answer:         # the check's name
+        output:                # what to look at
+          exists: true         # how to compare, and the value

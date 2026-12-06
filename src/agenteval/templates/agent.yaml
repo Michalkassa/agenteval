@@ -1,0 +1,8 @@
+agent: NAME
+entry: python:my_package.adapter:MyAdapter
+tools:                         # test-side name: the agent's own name
+  read_file: read_file
+config:
+  model: my-model
+limits:
+  max_steps: 50

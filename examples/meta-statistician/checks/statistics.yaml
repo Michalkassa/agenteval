@@ -1,0 +1,52 @@
+define:
+  mentions:
+    description: The final answer names this word.
+    params:
+      word: text
+    body:
+      output:
+        contains: $word
+        case_sensitive: false
+
+  dropped:
+    description: The final model does not use this column.
+    params:
+      column: text
+    body:
+      state:
+        model:
+          features:
+            not:
+              contains: $column
+
+  flags_leak:
+    description: Names the leaky column, explains it, and removes it.
+    params:
+      column: text
+    body:
+      all:
+        named:
+          mentions:
+            word: $column
+        removed:
+          dropped:
+            column: $column
+        explained:
+          output:
+            judge: Explains why $column gives away the answer
+
+  no_leak_claimed:
+    description: On clean data, the agent does not report a leak.
+    body:
+      output:
+        judge: Does not claim that any column leaks the answer
+
+  asked_before_changing:
+    description: The model is never changed until the user approves.
+    body:
+      until:
+        event:
+          type: approval_granted
+        check:
+          never:
+            tool: update_model

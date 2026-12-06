@@ -1,0 +1,13 @@
+define:
+  NAME:
+    description: One line; becomes the generated documentation.
+    params:
+      word: text
+    body:
+      output:
+        contains: $word
+    # examples:
+    #   pass:
+    #     - traces/good.json
+    #   fail:
+    #     - traces/bad.json

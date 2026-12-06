@@ -1,0 +1,30 @@
+workflow: meta-statistician-quick
+when:
+  manual: true
+agent: agents/meta-statistician
+user: users/scripted-modeller
+run: suites/meta-statistician-basic
+repeats: 3
+review:
+  sample: 0.2
+  always:
+    - failed
+  reviewers: 1
+controls:
+  - agents/ignores-leaks
+  - agents/never-asks
+require:
+  critical-always-pass:
+    metrics:
+      critical:
+        pass_rate:
+          equals: 1.0
+  controls-caught:
+    metrics:
+      controls:
+        caught:
+          equals: 1.0
+  real-model:
+    usage:
+      tokens:
+        greater_than: 0

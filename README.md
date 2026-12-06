@@ -49,7 +49,44 @@ agenteval run tests/data-science-agent.yaml --repeats 5
 
 1. **Tests** give the agent an input and list named checks.
 2. **Checks** look at something (the answer, files, tool calls, usage) and compare it.
-3. **Your own words** (`define:`) turn common checks into one line.
+3. **Your own words** (`define:`) turn common checks into one line, shared through local libraries (`use:`).
 4. **Workflows** say when to run, which settings to compare, and what must pass.
 
+Two deliberate simplifications keep every test readable on its own:
+
+- **Every test is written in full.** There is no way to copy one test into another; shared parts go on the group or into a defined word.
+- **Libraries are local.** `use:` loads `std` or files in the project, never anything from the network.
+
 Full design: [docs/design.md](docs/design.md)
+
+## Repository layout
+
+```text
+src/agenteval/
+  core/          Step, Score, Test, Run, RunRecord
+  plugins/       AgentAdapter, Environment, UserSimulator, Judge protocols; @register
+  language/      grammar keywords, pydantic schemas per file kind, loader, expander, validate
+  planning/      tests × vary × repeats (+ controls, held-out)
+  running/       run orchestration and the `agenteval run` pipeline
+  environments/  temp-folder and Docker environments
+  adapters/      adapter base class, tool wrapping, log reading, OpenAI-compatible reference
+  users/         scripted and LLM user simulators
+  traces/        results store (JSON lines) and export
+  evaluation/    check-tree evaluator: subjects, transforms, matchers, combinators, events
+  judges/        LLM judge service and code judges
+  review/        sampling, review page, human verdicts
+  metrics/       statistics, aggregation, require rules, coverage
+  reporting/     Markdown/HTML reports, compare, replay, docs
+  std/           std library: judges for the ten dimensions
+  templates/     starter files for `agenteval new`
+tests/unit/      pytest suite for the framework itself
+```
+
+Development:
+
+```bash
+uv venv && uv pip install -e '.[dev]'
+.venv/bin/pytest
+```
+
+CI runs on every push, on GitHub-hosted runners: unit tests, then style (`ruff format`), then lint (`ruff check`, `mypy`). See [docs/ci.md](docs/ci.md).

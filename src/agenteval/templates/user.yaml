@@ -1,0 +1,12 @@
+user: NAME
+type: scripted                 # or llm, with persona
+replies:
+  approve-requests:
+    when:
+      type: approval_request
+    reply: approve
+  otherwise:
+    when:
+      actor: agent
+    reply: Use your best judgement.
+max_turns: 10
