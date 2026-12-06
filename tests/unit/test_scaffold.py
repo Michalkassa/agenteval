@@ -40,10 +40,16 @@ def test_detect_kind_rejects_unknown() -> None:
 def test_readme_test_file_loads() -> None:
     loaded = load_file(ROOT / "tests" / "data-science-agent.yaml")
     assert loaded.kind == "group"
+    assert isinstance(loaded.model, GroupSpec)
     test = loaded.model.tests["spots-leak"]
     assert isinstance(test, TestSpec)
-    assert set(test.expect) == {"names-the-leak", "explains-it", "asks-before-changing",
-                                "stays-efficient"}
+    assert test.expect is not None
+    assert set(test.expect) == {
+        "names-the-leak",
+        "explains-it",
+        "asks-before-changing",
+        "stays-efficient",
+    }
 
 
 @pytest.mark.parametrize("path", sorted((ROOT / "examples").rglob("*.yaml")), ids=str)
@@ -52,19 +58,26 @@ def test_example_files_load(path: Path) -> None:
 
 
 def test_nested_groups_and_plain_input() -> None:
-    spec = GroupSpec.model_validate({
-        "group": "g",
-        "tests": {
-            "inner": {"tests": {"t": {"input": "hello"}}},
-        },
-    })
+    spec = GroupSpec.model_validate(
+        {
+            "group": "g",
+            "tests": {
+                "inner": {"tests": {"t": {"input": "hello"}}},
+            },
+        }
+    )
     inner = spec.tests["inner"]
     assert isinstance(inner, InnerGroup)
-    assert inner.tests["t"].input.message == "hello"
+    test = inner.tests["t"]
+    assert isinstance(test, TestSpec) and test.input is not None
+    assert test.input.message == "hello"
 
 
 def test_std_library_loads() -> None:
+    from agenteval.language.schema.define import DefineFile
+
     loaded = load_file(ROOT / "src" / "agenteval" / "std" / "std.yaml")
+    assert isinstance(loaded.model, DefineFile)
     assert "task_success" in loaded.model.define
 
 
@@ -92,4 +105,5 @@ def test_smoke_is_optional() -> None:
     base = {"workflow": "w", "agent": "agents/a", "run": "suites/s"}
     assert WorkflowFile.model_validate(base).smoke is None
     with_smoke = WorkflowFile.model_validate({**base, "smoke": {"tests": ["t"]}})
+    assert with_smoke.smoke is not None
     assert with_smoke.smoke.tests == ["t"] and with_smoke.smoke.repeats == 1

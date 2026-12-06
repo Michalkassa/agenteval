@@ -29,7 +29,9 @@ class LoadedFile:
 def detect_kind(data: Any) -> str:
     """Return the file kind from the first key of a mapping."""
     if not isinstance(data, dict) or not data:
-        raise ValueError("a file must be a mapping whose first key is one of " + ", ".join(FILE_KINDS))
+        raise ValueError(
+            "a file must be a mapping whose first key is one of " + ", ".join(FILE_KINDS)
+        )
     first = next(iter(data))
     if first not in FILE_KINDS:
         raise ValueError(f"unknown first key {first!r}; expected one of {', '.join(FILE_KINDS)}")

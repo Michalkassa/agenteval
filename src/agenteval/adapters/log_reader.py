@@ -7,6 +7,7 @@ from typing import Any
 from agenteval.core.types import Step
 
 
-def steps_from_openai_messages(messages: list[dict[str, Any]],
-                               tool_names: dict[str, str]) -> list[Step]:
+def steps_from_openai_messages(
+    messages: list[dict[str, Any]], tool_names: dict[str, str]
+) -> list[Step]:
     raise NotImplementedError

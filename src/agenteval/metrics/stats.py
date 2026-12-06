@@ -10,8 +10,9 @@ def wilson_interval(passes: int, n: int, z: float = 1.96) -> tuple[float, float]
     raise NotImplementedError
 
 
-def bootstrap_interval(values: Sequence[float], *, iterations: int = 10_000,
-                       level: float = 0.95, seed: int = 0) -> tuple[float, float]:
+def bootstrap_interval(
+    values: Sequence[float], *, iterations: int = 10_000, level: float = 0.95, seed: int = 0
+) -> tuple[float, float]:
     raise NotImplementedError
 
 

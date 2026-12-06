@@ -1,7 +1,7 @@
 """Name registry so YAML can refer to plug-ins (design section 5).
 
-    @register("judge", "numbers_traceable")
-    class NumbersTraceable: ...
+@register("judge", "numbers_traceable")
+class NumbersTraceable: ...
 """
 
 from __future__ import annotations

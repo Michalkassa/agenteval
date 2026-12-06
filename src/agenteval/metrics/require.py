@@ -11,6 +11,7 @@ from agenteval.core.types import Score
 from agenteval.metrics.engine import Metrics
 
 
-def check_require(require: dict[str, Any], metrics: Metrics,
-                  baseline: Metrics | None = None) -> list[Score]:
+def check_require(
+    require: dict[str, Any], metrics: Metrics, baseline: Metrics | None = None
+) -> list[Score]:
     raise NotImplementedError

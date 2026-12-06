@@ -30,7 +30,9 @@ class Plan:
     review_load: int = 0  # expected number of runs sent to human review
 
 
-def vary_combinations(vary: dict[str, Any] | None, overrides: dict[str, Any]) -> list[dict[str, Any]]:
+def vary_combinations(
+    vary: dict[str, Any] | None, overrides: dict[str, Any]
+) -> list[dict[str, Any]]:
     """Cartesian product of `vary` values, after applying `--vary a.b.c=x` overrides."""
     raise NotImplementedError
 

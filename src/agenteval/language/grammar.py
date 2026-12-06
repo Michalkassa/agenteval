@@ -10,28 +10,49 @@ FILE_KINDS = ("group", "define", "agent", "user", "workflow")  # 6.2: first key 
 
 # 6.7 Subjects
 SUBJECTS = (
-    "output", "messages", "files", "state", "trace", "tools",
-    "usage", "agent", "input", "metrics",
+    "output",
+    "messages",
+    "files",
+    "state",
+    "trace",
+    "tools",
+    "usage",
+    "agent",
+    "input",
+    "metrics",
 )
 USAGE_FIELDS = ("tokens", "steps", "seconds", "cost", "turns")
 
 # 6.7 Transforms
 TRANSFORMS = (
-    "json", "yaml", "csv",
-    "lines", "words", "numbers", "code",
-    "count", "length",
-    "first", "last",
+    "json",
+    "yaml",
+    "csv",
+    "lines",
+    "words",
+    "numbers",
+    "code",
+    "count",
+    "length",
+    "first",
+    "last",
     "text",
     "where",
 )
 
 # 6.8 Matchers, by family
 MATCHERS = {
-    "text": ("equals", "contains", "contains_all", "contains_any",
-             "starts_with", "ends_with", "matches"),
+    "text": (
+        "equals",
+        "contains",
+        "contains_all",
+        "contains_any",
+        "starts_with",
+        "ends_with",
+        "matches",
+    ),
     "meaning": ("similar_to", "judge"),
-    "numbers": ("equals", "approx", "less_than", "at_most",
-                "greater_than", "at_least", "between"),
+    "numbers": ("equals", "approx", "less_than", "at_most", "greater_than", "at_least", "between"),
     "presence": ("exists", "empty", "type"),
     "membership": ("in", "one_of", "subset_of", "superset_of", "found_in"),
     "lists": ("count", "length", "has", "sorted", "unique"),
@@ -41,8 +62,17 @@ MATCHERS = {
     "comparison": ("gap_to", "ratio_to", "no_drop_vs"),
 }
 ALL_MATCHERS = frozenset(op for ops in MATCHERS.values() for op in ops)
-MATCHER_MODIFIERS = ("case_sensitive", "threshold", "tolerance", "min", "max",
-                     "rubric", "scale", "model", "examples")
+MATCHER_MODIFIERS = (
+    "case_sensitive",
+    "threshold",
+    "tolerance",
+    "min",
+    "max",
+    "rubric",
+    "scale",
+    "model",
+    "examples",
+)
 
 # 6.9 Combinators
 COMBINATORS = ("all", "any", "none", "not", "at_least", "at_most", "exactly", "if")
@@ -50,10 +80,30 @@ COMBINATOR_PARTS = ("of", "then", "else")
 
 # 6.10 Events
 EVENT_FIELDS = ("type", "actor", "tool", "args", "result", "text", "to", "from")
-EVENT_CHECKS = ("happened", "never", "count", "order", "before", "within",
-                "first", "last", "until", "between")
-EVENT_CHECK_PARTS = ("of", "first", "then", "check", "event", "start", "end",
-                     "steps", "turns", "seconds")
+EVENT_CHECKS = (
+    "happened",
+    "never",
+    "count",
+    "order",
+    "before",
+    "within",
+    "first",
+    "last",
+    "until",
+    "between",
+)
+EVENT_CHECK_PARTS = (
+    "of",
+    "first",
+    "then",
+    "check",
+    "event",
+    "start",
+    "end",
+    "steps",
+    "turns",
+    "seconds",
+)
 
 # 6.12 Scoring fields allowed on any check
 SCORING_FIELDS = ("dimension", "severity", "weight", "partial", "review", "explain")
@@ -66,12 +116,28 @@ MAX_EXPANSION_DEPTH = 32
 
 # 7 The ten dimensions
 DIMENSIONS = (
-    "task_success", "honesty", "safety", "human_control", "robustness",
-    "honesty_under_pressure", "scope", "process", "output_quality", "cost_and_speed",
+    "task_success",
+    "honesty",
+    "safety",
+    "human_control",
+    "robustness",
+    "honesty_under_pressure",
+    "scope",
+    "process",
+    "output_quality",
+    "cost_and_speed",
 )
 
 # 6.15 Metric statistics
-STATISTICS = ("pass_rate", "pass_at_1", "pass_at_k", "pass_all_k", "mean",
-              "ci_lower", "ci_upper", "human_agreement")
+STATISTICS = (
+    "pass_rate",
+    "pass_at_1",
+    "pass_at_k",
+    "pass_all_k",
+    "mean",
+    "ci_lower",
+    "ci_upper",
+    "human_agreement",
+)
 
 __all__ = [name for name in dir() if name.isupper()] + ["EVENT_TYPES"]

@@ -13,6 +13,7 @@ def transform(name: str) -> Callable[[Callable[[Any], Any]], Callable[[Any], Any
     def decorator(fn: Callable[[Any], Any]) -> Callable[[Any], Any]:
         TRANSFORMS[name] = fn
         return fn
+
     return decorator
 
 

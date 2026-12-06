@@ -57,9 +57,11 @@ class GroupBody(Strict):
         if isinstance(data, dict) and isinstance(data.get("tests"), dict):
             data = dict(data)
             data["tests"] = {
-                name: (InnerGroup.model_validate(entry)
-                       if isinstance(entry, dict) and "tests" in entry
-                       else TestSpec.model_validate(entry))
+                name: (
+                    InnerGroup.model_validate(entry)
+                    if isinstance(entry, dict) and "tests" in entry
+                    else TestSpec.model_validate(entry)
+                )
                 for name, entry in data["tests"].items()
             }
         return data

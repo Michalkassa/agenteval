@@ -15,7 +15,9 @@ def matches_pattern(step: Step, pattern: dict[str, Any]) -> bool:
     raise NotImplementedError
 
 
-def window(trace: list[Step], start: dict[str, Any] | None, end: dict[str, Any] | None) -> list[Step]:
+def window(
+    trace: list[Step], start: dict[str, Any] | None, end: dict[str, Any] | None
+) -> list[Step]:
     """The slice of the trace used by `until` and `between`."""
     raise NotImplementedError
 
