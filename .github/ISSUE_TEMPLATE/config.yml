@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Design document
+    url: https://github.com/Michalkassa/agenteval/blob/main/docs/design.md
+    about: Check how a feature is meant to work before opening an issue.

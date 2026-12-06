@@ -1,0 +1,74 @@
+name: Bug report
+description: Something in agenteval does not work as documented.
+title: "Bug: "
+labels:
+  - bug
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Please give enough detail to reproduce the problem.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you saw, including the exact error message or wrong output.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+      description: What should have happened, and where that is documented (e.g. a section of docs/design.md).
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: How to reproduce
+      description: The smallest YAML files and command that show the problem.
+      placeholder: |
+        1. Save this as suites/example.yaml: ...
+        2. Run: agenteval validate suites/example.yaml
+        3. See: ...
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      description: Which part of agenteval is affected? Pick your best guess.
+      options:
+        - Test language (loader, schemas, expander, validate)
+        - Planning and running
+        - Environments and adapters
+        - User simulators
+        - Evaluation (subjects, matchers, combinators, events)
+        - Judges
+        - Human review
+        - Metrics
+        - Reports
+        - CLI
+        - Documentation
+        - CI
+        - Not sure
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: agenteval version
+      description: Output of `agenteval --version`, or the commit you are on.
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Python version and operating system
+      placeholder: Python 3.14, macOS 26
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or traces
+      description: Full error output, or a trace file. Remove anything secret first.
+      render: text

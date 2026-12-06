@@ -1,0 +1,66 @@
+name: Feature
+description: A piece of agenteval to build or change. Large features get sub-issues.
+title: "Feature: "
+labels:
+  - feature
+body:
+  - type: textarea
+    id: goal
+    attributes:
+      label: Goal
+      description: What this feature lets someone do, in one or two sentences.
+    validations:
+      required: true
+  - type: input
+    id: design
+    attributes:
+      label: Design reference
+      description: The section of docs/design.md this implements, if any.
+      placeholder: "§6.10 Events, order and timing"
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Test language (loader, schemas, expander, validate)
+        - Planning and running
+        - Environments and adapters
+        - User simulators
+        - Evaluation (subjects, matchers, combinators, events)
+        - Judges
+        - Human review
+        - Metrics
+        - Reports
+        - CLI
+        - Documentation
+        - CI
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: Scope
+      description: What is in, and what is deliberately left out.
+      placeholder: |
+        In:
+        - ...
+        Out:
+        - ...
+    validations:
+      required: true
+  - type: textarea
+    id: done-when
+    attributes:
+      label: Done when
+      description: Checkable conditions. Each should be testable.
+      value: |
+        - [ ] ...
+        - [ ] Unit tests cover it
+        - [ ] Docs updated (design.md / README / docstrings)
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Notes
+      description: Open questions, links, or how it fits with other features.
