@@ -24,6 +24,11 @@ machine that is deleted when it finishes, so code from a pull request never runs
 on a personal computer. The workflow installs `uv` and downloads Python 3.11 and
 3.14 through it.
 
+This repository uses SHA-256 commit IDs (`git rev-parse --show-object-format`
+prints `sha256`). `actions/checkout` only supports SHA-1 repositories, so each job
+checks out the pushed commit with plain `git` commands instead. This works without
+a token because the repository is public; a private repository would need one.
+
 The workflow only gets read access to the repository (`permissions: contents: read`),
 and it uses no secrets. Keep it that way: never add a `pull_request_target`
 trigger, which would run pull-request code with write access.

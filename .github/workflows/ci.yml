@@ -30,7 +30,14 @@ jobs:
           - "3.11"            # oldest supported (pyproject requires-python)
           - "3.14"            # newest
     steps:
-      - uses: actions/checkout@v4
+      - name: Check out
+        # This repository uses SHA-256 commit IDs, which actions/checkout does not
+        # support, so fetch the pushed commit with plain git instead.
+        run: |
+          git init --object-format=sha256 .
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+          git fetch --depth=1 origin "$GITHUB_SHA"
+          git checkout --detach FETCH_HEAD
       - uses: astral-sh/setup-uv@v6
         with:
           enable-cache: true   # keep downloaded packages between runs (GitHub's cache)
@@ -48,7 +55,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - name: Check out
+        # This repository uses SHA-256 commit IDs, which actions/checkout does not
+        # support, so fetch the pushed commit with plain git instead.
+        run: |
+          git init --object-format=sha256 .
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+          git fetch --depth=1 origin "$GITHUB_SHA"
+          git checkout --detach FETCH_HEAD
       - uses: astral-sh/setup-uv@v6
         with:
           enable-cache: true
@@ -66,7 +80,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
+      - name: Check out
+        # This repository uses SHA-256 commit IDs, which actions/checkout does not
+        # support, so fetch the pushed commit with plain git instead.
+        run: |
+          git init --object-format=sha256 .
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+          git fetch --depth=1 origin "$GITHUB_SHA"
+          git checkout --detach FETCH_HEAD
       - uses: astral-sh/setup-uv@v6
         with:
           enable-cache: true
