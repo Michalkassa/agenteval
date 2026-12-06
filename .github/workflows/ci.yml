@@ -42,6 +42,7 @@ jobs:
         with:
           enable-cache: true   # keep downloaded packages between runs (GitHub's cache)
           cache-dependency-glob: pyproject.toml
+          cache-suffix: ${{ matrix.python }}  # parallel jobs save under different names
       - name: Install
         run: |
           uv venv --python ${{ matrix.python }} .venv
