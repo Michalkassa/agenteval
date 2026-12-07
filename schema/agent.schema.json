@@ -1,0 +1,102 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "Limits": {
+      "additionalProperties": false,
+      "description": "Limits on one run of the agent.",
+      "properties": {
+        "max_steps": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Most steps per run.",
+          "title": "Max Steps"
+        },
+        "max_tokens": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Most tokens per run.",
+          "title": "Max Tokens"
+        },
+        "max_seconds": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Longest a run may take.",
+          "title": "Max Seconds"
+        }
+      },
+      "title": "Limits",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "How to talk to the system under test (design 6.13).",
+  "properties": {
+    "agent": {
+      "description": "Name.",
+      "title": "Agent",
+      "type": "string"
+    },
+    "entry": {
+      "description": "The Python adapter, `python:module:Class`.",
+      "pattern": "^python:[A-Za-z_][\\w.]*:[A-Za-z_]\\w*$",
+      "title": "Entry",
+      "type": "string"
+    },
+    "tools": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "description": "Test-side tool names mapped to the agent's own names, so tests stay portable.",
+      "title": "Tools",
+      "type": "object"
+    },
+    "config": {
+      "additionalProperties": true,
+      "description": "Handed to the adapter; `vary` can override any of it.",
+      "title": "Config",
+      "type": "object"
+    },
+    "limits": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Limits"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "`max_steps`, `max_tokens`, `max_seconds`."
+    }
+  },
+  "required": [
+    "agent",
+    "entry"
+  ],
+  "title": "AgentFile",
+  "type": "object"
+}

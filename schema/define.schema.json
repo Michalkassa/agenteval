@@ -1,0 +1,146 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "Definition": {
+      "additionalProperties": false,
+      "description": "A word: a name for a check, matcher, subject or event, built from other words.",
+      "properties": {
+        "is": {
+          "default": "check",
+          "description": "What the name stands for.",
+          "enum": [
+            "check",
+            "matcher",
+            "subject",
+            "event"
+          ],
+          "title": "Is",
+          "type": "string"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "One line; becomes the generated documentation.",
+          "title": "Description"
+        },
+        "params": {
+          "additionalProperties": {
+            "enum": [
+              "text",
+              "number",
+              "list",
+              "check",
+              "matcher",
+              "event",
+              "subject"
+            ],
+            "type": "string"
+          },
+          "description": "Named arguments, each with a type.",
+          "title": "Params",
+          "type": "object"
+        },
+        "body": {
+          "description": "The expansion. The only place `$` appears: `$name` stands for the argument given.",
+          "title": "Body"
+        },
+        "examples": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Examples"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "`pass` and `fail` lists of recorded runs."
+        },
+        "dimension": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Default dimension for checks using this word (design 7).",
+          "title": "Dimension"
+        },
+        "severity": {
+          "anyOf": [
+            {
+              "enum": [
+                "critical",
+                "major",
+                "minor"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Default severity for checks using this word.",
+          "title": "Severity"
+        }
+      },
+      "required": [
+        "body"
+      ],
+      "title": "Definition",
+      "type": "object"
+    },
+    "Examples": {
+      "additionalProperties": false,
+      "description": "Recorded runs this word must pass and fail; run as self-tests by `agenteval validate`.",
+      "properties": {
+        "pass": {
+          "description": "Traces on which the word must hold.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Pass",
+          "type": "array"
+        },
+        "fail": {
+          "description": "Traces on which the word must not hold; one that passes means the word is too loose.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Fail",
+          "type": "array"
+        }
+      },
+      "title": "Examples",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Your own words, built from the grammar or from other words (design 6.11).",
+  "properties": {
+    "define": {
+      "additionalProperties": {
+        "$ref": "#/$defs/Definition"
+      },
+      "description": "Named words.",
+      "title": "Define",
+      "type": "object"
+    }
+  },
+  "required": [
+    "define"
+  ],
+  "title": "DefineFile",
+  "type": "object"
+}

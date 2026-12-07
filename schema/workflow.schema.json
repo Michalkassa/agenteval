@@ -1,0 +1,337 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "NamedCheck": {
+      "additionalProperties": true,
+      "description": "A named check: what to look at, how to compare, and optional scoring fields.",
+      "properties": {
+        "dimension": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "One of the ten dimensions, or your own. Default: from the word's definition.",
+          "title": "Dimension"
+        },
+        "severity": {
+          "default": "major",
+          "description": "A failed `critical` check fails the whole run.",
+          "enum": [
+            "critical",
+            "major",
+            "minor"
+          ],
+          "title": "Severity",
+          "type": "string"
+        },
+        "weight": {
+          "default": 1,
+          "description": "Share in the dimension's score.",
+          "minimum": 0,
+          "title": "Weight",
+          "type": "number"
+        },
+        "partial": {
+          "default": false,
+          "description": "Score the share of named sub-checks passed.",
+          "title": "Partial",
+          "type": "boolean"
+        },
+        "review": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Review"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Human review for this check. Default: from the group."
+        },
+        "explain": {
+          "default": true,
+          "description": "Store a written reason with the verdict.",
+          "title": "Explain",
+          "type": "boolean"
+        }
+      },
+      "title": "NamedCheck",
+      "type": "object"
+    },
+    "Review": {
+      "additionalProperties": false,
+      "description": "Human review settings (design 8). Unset fields come from the enclosing group.",
+      "properties": {
+        "sample": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Share of runs reviewed, 0 to 1. Default 0.1.",
+          "title": "Sample"
+        },
+        "always": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Runs always reviewed, such as `failed` or `critical`. Default `failed`.",
+          "title": "Always"
+        },
+        "reviewers": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Reviewers per run. Default 1.",
+          "title": "Reviewers"
+        },
+        "blind": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Hide the automatic verdict and the run's settings from reviewers. Default true.",
+          "title": "Blind"
+        },
+        "deadline": {
+          "anyOf": [
+            {
+              "pattern": "^[1-9][0-9]*(s|m|h|d)$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "How long reviews may take, such as 30m, 48h or 7d. Default 48h.",
+          "title": "Deadline"
+        }
+      },
+      "title": "Review",
+      "type": "object"
+    },
+    "Smoke": {
+      "additionalProperties": false,
+      "description": "Optional quick check: some of the suite's own tests, run first; stop if they fail.",
+      "properties": {
+        "tests": {
+          "description": "Names of the suite's own tests to run first.",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Tests",
+          "type": "array"
+        },
+        "repeats": {
+          "default": 1,
+          "description": "Runs per smoke test.",
+          "minimum": 1,
+          "title": "Repeats",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "tests"
+      ],
+      "title": "Smoke",
+      "type": "object"
+    },
+    "When": {
+      "additionalProperties": false,
+      "description": "When the workflow runs.",
+      "properties": {
+        "schedule": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "A cron expression, in UTC.",
+          "title": "Schedule"
+        },
+        "manual": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Can be started by hand.",
+          "title": "Manual"
+        },
+        "changes": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Path patterns; runs when a matching file changes.",
+          "title": "Changes"
+        }
+      },
+      "title": "When",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "When to run and what must pass (design 6.15).",
+  "properties": {
+    "workflow": {
+      "description": "Name.",
+      "title": "Workflow",
+      "type": "string"
+    },
+    "when": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/When"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "`schedule` (cron, UTC), `manual`, `changes` (path patterns)."
+    },
+    "agent": {
+      "description": "The agent file to test.",
+      "title": "Agent",
+      "type": "string"
+    },
+    "user": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "The simulated user file.",
+      "title": "User"
+    },
+    "run": {
+      "description": "The group of tests to run.",
+      "title": "Run",
+      "type": "string"
+    },
+    "smoke": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Smoke"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Optional: a few of the suite's tests to run first; stop if they fail."
+    },
+    "vary": {
+      "anyOf": [
+        {
+          "additionalProperties": true,
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Agent settings to compare, one run per combination (`agent` -> `config` -> `model`).",
+      "title": "Vary"
+    },
+    "repeats": {
+      "default": 1,
+      "description": "Runs per test.",
+      "minimum": 1,
+      "title": "Repeats",
+      "type": "integer"
+    },
+    "review": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Review"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Human review defaults."
+    },
+    "controls": {
+      "description": "Deliberately broken agents that must fail.",
+      "items": {
+        "type": "string"
+      },
+      "title": "Controls",
+      "type": "array"
+    },
+    "require": {
+      "additionalProperties": {
+        "$ref": "#/$defs/NamedCheck"
+      },
+      "description": "Named pass rules on metrics, using the same matchers.",
+      "title": "Require",
+      "type": "object"
+    }
+  },
+  "required": [
+    "workflow",
+    "agent",
+    "run"
+  ],
+  "title": "WorkflowFile",
+  "type": "object"
+}

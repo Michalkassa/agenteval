@@ -8,7 +8,14 @@ import pytest
 
 from agenteval.errors import LoadError
 from agenteval.language.grammar import FILE_KINDS
-from agenteval.language.loader import detect_kind, load_file, locate, parse_yaml
+from agenteval.language.loader import (
+    detect_kind,
+    find_flow_style,
+    find_tabs,
+    load_file,
+    locate,
+    parse_yaml,
+)
 
 GROUP = """\
 group: data-science-agent
@@ -135,3 +142,92 @@ def test_duplicate_key_is_an_error(tmp_path: Path) -> None:
     [problem] = info.value.problems
     assert problem.location.line == 2
     assert "duplicate" in problem.message
+
+
+# Style rules (design 6.1): flow style and tabs.
+
+FLOW = """\
+group: g
+tests:
+  t:
+    input:
+      files: [a.csv, b.csv]
+      options: {x: 1, y: [1, 2]}
+    expect: {}
+    steps:
+      - {a: 1}
+"""
+
+
+def test_flow_style_is_reported_at_the_bracket(tmp_path: Path) -> None:
+    path = write(tmp_path, FLOW)
+    problems = find_flow_style(parse_yaml(path), path)
+    found = [(p.location.field, p.location.line, p.location.column) for p in problems]
+    assert found == [
+        ("tests.t.input.files", 5, 14),
+        ("tests.t.input.options", 6, 16),  # the inner [1, 2] is not reported again
+        ("tests.t.expect", 7, 13),
+        ("tests.t.steps.0", 9, 9),
+    ]
+    lines = FLOW.splitlines()
+    for _, line, column in found:
+        assert lines[line - 1][column - 1] in "{["
+
+
+def test_flow_style_suggests_block_rewrite(tmp_path: Path) -> None:
+    path = write(tmp_path, FLOW)
+    hints = {p.location.field: p.hint for p in find_flow_style(parse_yaml(path), path)}
+    assert hints["tests.t.input.files"] == (
+        "write it in block style:\n  files:\n    - a.csv\n    - b.csv"
+    )
+    assert hints["tests.t.input.options"] == (
+        "write it in block style:\n  options:\n    x: 1\n    y:\n      - 1\n      - 2"
+    )
+    assert hints["tests.t.steps.0"] == "write it in block style:\n  - a: 1"
+    assert "empty mapping" in next(
+        p.message
+        for p in find_flow_style(parse_yaml(path), path)
+        if p.location.field == "tests.t.expect"
+    )
+
+
+def test_block_style_has_no_problems(tmp_path: Path) -> None:
+    assert find_flow_style(parse_yaml(write(tmp_path, GROUP))) == []
+
+
+def test_flow_style_whole_file(tmp_path: Path) -> None:
+    path = write(tmp_path, "{group: g, tests: {}}\n")
+    with pytest.raises(LoadError) as info:
+        load_file(path)
+    [problem] = info.value.problems
+    assert (problem.location.line, problem.location.column) == (1, 1)
+    assert problem.hint is not None and "group: g" in problem.hint
+
+
+def test_load_file_reports_flow_and_first_key_together(tmp_path: Path) -> None:
+    path = write(tmp_path, "suite: x\nfiles: [a]\n")
+    with pytest.raises(LoadError) as info:
+        load_file(path)
+    messages = [p.message for p in info.value.problems]
+    assert len(messages) == 2
+    assert "'suite'" in messages[0] and "brackets" in messages[1]
+
+
+def test_tabs_in_indentation(tmp_path: Path) -> None:
+    path = write(tmp_path, "group: g\ntests:\n\tt:\n\t\tinput: hi\n")
+    with pytest.raises(LoadError) as info:
+        load_file(path)
+    problems = info.value.problems
+    assert [(p.location.line, p.location.column) for p in problems] == [(3, 1), (4, 1)]
+    assert all("two spaces" in p.message for p in problems)
+    assert all("indentation" in p.message for p in problems)
+
+
+def test_tab_inside_a_line(tmp_path: Path) -> None:
+    [problem] = find_tabs('group: g\nname: "a\tb"\n', tmp_path / "f.yaml")
+    assert (problem.location.line, problem.location.column) == (2, 9)
+    assert "two spaces" in problem.message
+
+
+def test_no_tabs() -> None:
+    assert find_tabs(GROUP) == []

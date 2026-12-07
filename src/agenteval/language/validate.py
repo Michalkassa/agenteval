@@ -9,7 +9,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from agenteval.errors import Problem
+from agenteval.errors import Problem, format_problems
+
+__all__ = ["check_tool_names", "format_problems", "run_examples", "validate"]
 
 
 def validate(paths: list[Path]) -> list[Problem]:
@@ -22,13 +24,3 @@ def check_tool_names(tests_root: Path, agent_file: Path) -> list[Problem]:
 
 def run_examples(define_file: Path) -> list[Problem]:
     raise NotImplementedError
-
-
-def format_problems(problems: list[Problem]) -> str:
-    lines = []
-    for p in problems:
-        lines.append(str(p.location))
-        lines.append(f"  {p.message}" + (f" {p.hint}" if p.hint else ""))
-    files = len({p.location.file for p in problems})
-    lines.append(f"{len(problems)} problems in {files} files.")
-    return "\n".join(lines)

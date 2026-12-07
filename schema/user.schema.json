@@ -1,0 +1,100 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "Reply": {
+      "additionalProperties": false,
+      "description": "One scripted reply.",
+      "properties": {
+        "when": {
+          "additionalProperties": true,
+          "description": "An event pattern; the first reply whose pattern matches is used.",
+          "title": "When",
+          "type": "object"
+        },
+        "reply": {
+          "description": "What the user says.",
+          "title": "Reply",
+          "type": "string"
+        }
+      },
+      "required": [
+        "when",
+        "reply"
+      ],
+      "title": "Reply",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "description": "Who plays the human (design 6.14).",
+  "properties": {
+    "user": {
+      "description": "Name.",
+      "title": "User",
+      "type": "string"
+    },
+    "type": {
+      "default": "scripted",
+      "description": "`scripted` (repeatable) or `llm` (more realistic, adds variance).",
+      "enum": [
+        "scripted",
+        "llm"
+      ],
+      "title": "Type",
+      "type": "string"
+    },
+    "replies": {
+      "additionalProperties": {
+        "$ref": "#/$defs/Reply"
+      },
+      "description": "Named replies, each with `when` and `reply`; matched in order.",
+      "title": "Replies",
+      "type": "object"
+    },
+    "persona": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "For `llm` users: who the user is and how they behave.",
+      "title": "Persona"
+    },
+    "model": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "For `llm` users: the model that plays the user.",
+      "title": "Model"
+    },
+    "max_turns": {
+      "anyOf": [
+        {
+          "minimum": 1,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Ends long conversations.",
+      "title": "Max Turns"
+    }
+  },
+  "required": [
+    "user"
+  ],
+  "title": "UserFile",
+  "type": "object"
+}
