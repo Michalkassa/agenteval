@@ -6,7 +6,7 @@ from typing import Any, Literal
 
 from pydantic import Field
 
-from agenteval.language.schema.common import Strict
+from agenteval.language.schema.common import Severity, Strict
 
 ParamType = Literal["text", "number", "list", "check", "matcher", "event", "subject"]
 
@@ -20,11 +20,11 @@ class Definition(Strict):
     is_: Literal["check", "matcher", "subject", "event"] = Field(default="check", alias="is")
     description: str | None = None
     params: dict[str, ParamType] = Field(default_factory=dict)
-    body: Any
+    body: Any  # required: the expansion, a check, matcher, subject or event
     examples: Examples | None = None
     # Scoring defaults a word can carry (6.12)
     dimension: str | None = None
-    severity: Literal["critical", "major", "minor"] | None = None
+    severity: Severity | None = None
 
 
 class DefineFile(Strict):

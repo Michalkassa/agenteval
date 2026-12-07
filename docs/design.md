@@ -603,6 +603,8 @@ Libraries are always local: `std`, which ships with agenteval, or a file in the 
 | `review` | `sample`, `always`, `reviewers`, `blind` | From the group | Human review for this check |
 | `explain` | `true` / `false` | `true` | Store a written reason with the verdict |
 
+Scoring fields sit beside the check they score, at the top of a named check. A named check that holds only scoring fields, and nothing to look at, is an error.
+
 ### 6.13 Agent files
 
 | Keyword | Does |
@@ -638,6 +640,8 @@ limits:
 | `replies` | Named replies, each with `when` (an event pattern) and `reply`; matched in order |
 | `persona` | For `llm` users |
 | `max_turns` | Ends long conversations |
+
+An `llm` user must have a `persona`; a `scripted` user has `replies` and no `persona`.
 
 ### 6.15 Workflow files and metrics
 
@@ -700,6 +704,7 @@ Judges use a different model from the agent's, so the agent never marks its own 
 - **Reviewers:** with two or more per run, agreement between reviewers is measured too.
 - **Agreement:** each check gets `human_agreement` (Cohen's kappa against reviewers). A metric is **confirmed** only once its sample has been reviewed and agreement meets the judge's threshold (default 0.7); until then the report marks it unconfirmed.
 - **Deadline:** unreviewed metrics stay unconfirmed after the review deadline (default 48 hours).
+- **Settings:** `review` takes `sample` (0 to 1, default 0.1), `always` (default `failed`), `reviewers` (default 1), `blind` (default `true`) and `deadline` (a duration such as `30m`, `48h` or `7d`; default `48h`). Unset fields come from the enclosing group or workflow, then from these defaults.
 - Reviews are done in `agenteval review <results>`.
 
 ---

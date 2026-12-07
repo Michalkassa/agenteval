@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Annotated, Any
 
-from pydantic import Field, model_validator
+from pydantic import Discriminator, Field, Tag, model_validator
 
-from agenteval.language.schema.common import CheckTree, Review, Strict, UseEntry
+from agenteval.language.schema.common import NamedChecks, Review, Strict, UseEntry
 
 
 class Input(Strict):
@@ -29,12 +29,26 @@ class TestSpec(Strict):
     description: str | None = None
     tags: list[str] | None = None
     input: Input | None = None
-    expect: CheckTree | None = None
-    held_out: bool | None = None
+    expect: NamedChecks | None = None
+    held_out: bool = False
     replace_tools: dict[str, str] | None = None
+    # Not in the 6.5 table: a test may override the group's defaults (6.6).
     agent: str | None = None
     user: str | None = None
     review: Review | None = None
+
+
+def _test_or_group(entry: Any) -> str:
+    # Under `tests:`, an entry with its own `tests:` is a group; anything else is a test.
+    if isinstance(entry, dict):
+        return "group" if "tests" in entry else "test"
+    return "group" if isinstance(entry, InnerGroup) else "test"
+
+
+TestOrGroup = Annotated[
+    Annotated[TestSpec, Tag("test")] | Annotated["InnerGroup", Tag("group")],
+    Discriminator(_test_or_group),
+]
 
 
 class GroupBody(Strict):
@@ -45,26 +59,10 @@ class GroupBody(Strict):
     agent: str | None = None
     user: str | None = None
     input: Input | None = None
-    expect: CheckTree | None = None
+    expect: NamedChecks | None = None
     review: Review | None = None
     replace_tools: dict[str, str] | None = None
-    tests: dict[str, TestSpec | InnerGroup] = Field(default_factory=dict)
-
-    @model_validator(mode="before")
-    @classmethod
-    def _split_tests_and_groups(cls, data: Any) -> Any:
-        # Under `tests:`, an entry with its own `tests:` is a group; anything else is a test.
-        if isinstance(data, dict) and isinstance(data.get("tests"), dict):
-            data = dict(data)
-            data["tests"] = {
-                name: (
-                    InnerGroup.model_validate(entry)
-                    if isinstance(entry, dict) and "tests" in entry
-                    else TestSpec.model_validate(entry)
-                )
-                for name, entry in data["tests"].items()
-            }
-        return data
+    tests: dict[str, TestOrGroup] = Field(default_factory=dict)
 
 
 class InnerGroup(GroupBody):
