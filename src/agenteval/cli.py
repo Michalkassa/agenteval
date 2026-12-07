@@ -116,9 +116,25 @@ def replay(run_path: Path) -> None:
 
 
 @app.command("schema")
-def schema_cmd(out: Annotated[Path, typer.Option()] = Path("schema")) -> None:
+def schema_cmd(
+    out: Annotated[Path, typer.Option(help="Folder to write the schema files into.")] = Path(
+        "schema"
+    ),
+    check: Annotated[
+        bool, typer.Option("--check", help="Write nothing; fail if the files are out of date.")
+    ] = False,
+) -> None:
     """Write JSON Schema files for editor autocompletion."""
-    from agenteval.language.jsonschema import generate
+    from agenteval.language import jsonschema
 
-    for path in generate(out):
+    if check:
+        stale = jsonschema.check(out)
+        for path in stale:
+            typer.echo(f"out of date: {path}", err=True)
+        if stale:
+            typer.echo(f"run: agenteval schema --out {out}", err=True)
+            raise typer.Exit(1)
+        typer.echo(f"{out} is up to date")
+        return
+    for path in jsonschema.generate(out):
         typer.echo(f"wrote {path}")

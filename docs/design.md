@@ -1061,7 +1061,7 @@ checks/statistics.yaml:38:5  define.flags_leak.examples.fail
 
 Problems are sorted by file and line, and all of them are reported in one run rather than stopping at the first. A misspelt keyword gets the closest keyword allowed at that place (or the list of allowed ones); a misspelt word gets the closest word in scope and the file that defines it; a value with the wrong form (an `entry`, a `deadline`) gets an example of the right one.
 
-The schema is published as JSON Schema, generated from the same models the engine uses, so editors such as VS Code autocomplete keywords and underline mistakes as you type.
+The schema is published as JSON Schema, generated from the same models the engine uses, so editors such as VS Code autocomplete keywords and underline mistakes as you type. `agenteval schema` writes `agenteval.schema.json`, which covers every kind of file (the kind is chosen by its key, since JSON Schema cannot see key order), and one schema per kind. Each keyword carries its one-line description for hover help. The repository's copy under `schema/` is checked against the models by a unit test, so it cannot drift.
 
 ---
 

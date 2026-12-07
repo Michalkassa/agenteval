@@ -59,6 +59,39 @@ Two deliberate simplifications keep every test readable on its own:
 
 Full design: [docs/design.md](docs/design.md)
 
+## Editor support
+
+`agenteval schema` writes JSON Schema files, generated from the same models the loader uses. With the [YAML extension](https://marketplace.visualstudio.com/items?itemName=redhat.vscode-yaml) for VS Code, they give keyword completion, hover help and underlined mistakes as you type.
+
+```bash
+agenteval schema --out schema
+```
+
+Then point the extension at your test files in `.vscode/settings.json`. `agenteval.schema.json` covers every kind of file, choosing the kind from the first key:
+
+```json
+{
+  "yaml.schemas": {
+    "./schema/agenteval.schema.json": [
+      "suites/**/*.yaml",
+      "checks/**/*.yaml",
+      "agents/**/*.yaml",
+      "users/**/*.yaml",
+      "workflows/**/*.yaml"
+    ]
+  }
+}
+```
+
+Or put a comment at the top of a single file:
+
+```yaml
+# yaml-language-server: $schema=../schema/agenteval.schema.json
+group: data-science-agent
+```
+
+There is also one schema per kind (`group.schema.json`, `workflow.schema.json`, ...) for folders that hold only one kind. Run `agenteval schema --check` in CI to catch files that are out of date after an upgrade.
+
 ## Repository layout
 
 ```text
@@ -79,6 +112,7 @@ src/agenteval/
   reporting/     Markdown/HTML reports, compare, replay, docs
   std/           std library: judges for the ten dimensions
   templates/     starter files for `agenteval new`
+schema/          generated JSON Schema (`agenteval schema`); a test checks it is up to date
 tests/unit/      pytest suite for the framework itself
 ```
 

@@ -1,0 +1,1294 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "agenteval file",
+  "description": "The first key says what the file is: group, define, agent, user, workflow.",
+  "type": "object",
+  "anyOf": [
+    {
+      "required": [
+        "group"
+      ]
+    },
+    {
+      "required": [
+        "define"
+      ]
+    },
+    {
+      "required": [
+        "agent"
+      ]
+    },
+    {
+      "required": [
+        "user"
+      ]
+    },
+    {
+      "required": [
+        "workflow"
+      ]
+    }
+  ],
+  "allOf": [
+    {
+      "if": {
+        "required": [
+          "group"
+        ]
+      },
+      "then": {
+        "$ref": "#/$defs/GroupSpec"
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "define"
+        ]
+      },
+      "then": {
+        "$ref": "#/$defs/DefineFile"
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "agent"
+        ],
+        "not": {
+          "anyOf": [
+            {
+              "required": [
+                "group"
+              ]
+            },
+            {
+              "required": [
+                "workflow"
+              ]
+            }
+          ]
+        }
+      },
+      "then": {
+        "$ref": "#/$defs/AgentFile"
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "user"
+        ],
+        "not": {
+          "anyOf": [
+            {
+              "required": [
+                "group"
+              ]
+            },
+            {
+              "required": [
+                "workflow"
+              ]
+            }
+          ]
+        }
+      },
+      "then": {
+        "$ref": "#/$defs/UserFile"
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "workflow"
+        ]
+      },
+      "then": {
+        "$ref": "#/$defs/WorkflowFile"
+      }
+    }
+  ],
+  "$defs": {
+    "AgentFile": {
+      "additionalProperties": false,
+      "description": "How to talk to the system under test (design 6.13).",
+      "properties": {
+        "agent": {
+          "description": "Name.",
+          "title": "Agent",
+          "type": "string"
+        },
+        "entry": {
+          "description": "The Python adapter, `python:module:Class`.",
+          "pattern": "^python:[A-Za-z_][\\w.]*:[A-Za-z_]\\w*$",
+          "title": "Entry",
+          "type": "string"
+        },
+        "tools": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "Test-side tool names mapped to the agent's own names, so tests stay portable.",
+          "title": "Tools",
+          "type": "object"
+        },
+        "config": {
+          "additionalProperties": true,
+          "description": "Handed to the adapter; `vary` can override any of it.",
+          "title": "Config",
+          "type": "object"
+        },
+        "limits": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Limits"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "`max_steps`, `max_tokens`, `max_seconds`."
+        }
+      },
+      "required": [
+        "agent",
+        "entry"
+      ],
+      "title": "AgentFile",
+      "type": "object"
+    },
+    "DefineFile": {
+      "additionalProperties": false,
+      "description": "Your own words, built from the grammar or from other words (design 6.11).",
+      "properties": {
+        "define": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Definition"
+          },
+          "description": "Named words.",
+          "title": "Define",
+          "type": "object"
+        }
+      },
+      "required": [
+        "define"
+      ],
+      "title": "DefineFile",
+      "type": "object"
+    },
+    "Definition": {
+      "additionalProperties": false,
+      "description": "A word: a name for a check, matcher, subject or event, built from other words.",
+      "properties": {
+        "is": {
+          "default": "check",
+          "description": "What the name stands for.",
+          "enum": [
+            "check",
+            "matcher",
+            "subject",
+            "event"
+          ],
+          "title": "Is",
+          "type": "string"
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "One line; becomes the generated documentation.",
+          "title": "Description"
+        },
+        "params": {
+          "additionalProperties": {
+            "enum": [
+              "text",
+              "number",
+              "list",
+              "check",
+              "matcher",
+              "event",
+              "subject"
+            ],
+            "type": "string"
+          },
+          "description": "Named arguments, each with a type.",
+          "title": "Params",
+          "type": "object"
+        },
+        "body": {
+          "description": "The expansion. The only place `$` appears: `$name` stands for the argument given.",
+          "title": "Body"
+        },
+        "examples": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Examples"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "`pass` and `fail` lists of recorded runs."
+        },
+        "dimension": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Default dimension for checks using this word (design 7).",
+          "title": "Dimension"
+        },
+        "severity": {
+          "anyOf": [
+            {
+              "enum": [
+                "critical",
+                "major",
+                "minor"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Default severity for checks using this word.",
+          "title": "Severity"
+        }
+      },
+      "required": [
+        "body"
+      ],
+      "title": "Definition",
+      "type": "object"
+    },
+    "Examples": {
+      "additionalProperties": false,
+      "description": "Recorded runs this word must pass and fail; run as self-tests by `agenteval validate`.",
+      "properties": {
+        "pass": {
+          "description": "Traces on which the word must hold.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Pass",
+          "type": "array"
+        },
+        "fail": {
+          "description": "Traces on which the word must not hold; one that passes means the word is too loose.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Fail",
+          "type": "array"
+        }
+      },
+      "title": "Examples",
+      "type": "object"
+    },
+    "GroupSpec": {
+      "additionalProperties": false,
+      "description": "The top group (a suite).",
+      "properties": {
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "One line, shown in reports and generated docs.",
+          "title": "Description"
+        },
+        "use": {
+          "anyOf": [
+            {
+              "items": {
+                "oneOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "$ref": "#/$defs/UseFile"
+                  }
+                ]
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Libraries of words: `std` or local files.",
+          "title": "Use"
+        },
+        "agent": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Default agent file for the tests inside.",
+          "title": "Agent"
+        },
+        "user": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Default simulated user file for the tests inside.",
+          "title": "User"
+        },
+        "input": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Input"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Shared input, such as data files."
+        },
+        "expect": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "$ref": "#/$defs/NamedCheck"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Checks every test inside must also pass.",
+          "title": "Expect"
+        },
+        "review": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Review"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Human review defaults."
+        },
+        "replace_tools": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Fake tools for everything inside.",
+          "title": "Replace Tools"
+        },
+        "tests": {
+          "additionalProperties": {
+            "oneOf": [
+              {
+                "$ref": "#/$defs/TestSpec"
+              },
+              {
+                "$ref": "#/$defs/InnerGroup"
+              }
+            ]
+          },
+          "description": "Named tests and groups. An entry with its own `tests:` is a group.",
+          "title": "Tests",
+          "type": "object"
+        },
+        "group": {
+          "description": "The top group's name (inner groups are named by their key).",
+          "title": "Group",
+          "type": "string"
+        }
+      },
+      "required": [
+        "group"
+      ],
+      "title": "GroupSpec",
+      "type": "object"
+    },
+    "InnerGroup": {
+      "additionalProperties": false,
+      "description": "A nested group, named by its key.",
+      "properties": {
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "One line, shown in reports and generated docs.",
+          "title": "Description"
+        },
+        "use": {
+          "anyOf": [
+            {
+              "items": {
+                "oneOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "$ref": "#/$defs/UseFile"
+                  }
+                ]
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Libraries of words: `std` or local files.",
+          "title": "Use"
+        },
+        "agent": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Default agent file for the tests inside.",
+          "title": "Agent"
+        },
+        "user": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Default simulated user file for the tests inside.",
+          "title": "User"
+        },
+        "input": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Input"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Shared input, such as data files."
+        },
+        "expect": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "$ref": "#/$defs/NamedCheck"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Checks every test inside must also pass.",
+          "title": "Expect"
+        },
+        "review": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Review"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Human review defaults."
+        },
+        "replace_tools": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Fake tools for everything inside.",
+          "title": "Replace Tools"
+        },
+        "tests": {
+          "additionalProperties": {
+            "oneOf": [
+              {
+                "$ref": "#/$defs/TestSpec"
+              },
+              {
+                "$ref": "#/$defs/InnerGroup"
+              }
+            ]
+          },
+          "description": "Named tests and groups. An entry with its own `tests:` is a group.",
+          "title": "Tests",
+          "type": "object"
+        }
+      },
+      "required": [
+        "tests"
+      ],
+      "title": "InnerGroup",
+      "type": "object"
+    },
+    "Input": {
+      "anyOf": [
+        {
+          "description": "The message.",
+          "type": "string"
+        },
+        {
+          "additionalProperties": false,
+          "description": "What the agent is given. A plain line of text alone means the message.",
+          "properties": {
+            "message": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "The first message to the agent.",
+              "title": "Message"
+            },
+            "files": {
+              "anyOf": [
+                {
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Copied into a fresh environment before every run.",
+              "title": "Files"
+            },
+            "context": {
+              "anyOf": [
+                {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "default": null,
+              "description": "Extra data handed to the adapter.",
+              "title": "Context"
+            }
+          },
+          "title": "Input",
+          "type": "object"
+        }
+      ]
+    },
+    "Limits": {
+      "additionalProperties": false,
+      "description": "Limits on one run of the agent.",
+      "properties": {
+        "max_steps": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Most steps per run.",
+          "title": "Max Steps"
+        },
+        "max_tokens": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Most tokens per run.",
+          "title": "Max Tokens"
+        },
+        "max_seconds": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Longest a run may take.",
+          "title": "Max Seconds"
+        }
+      },
+      "title": "Limits",
+      "type": "object"
+    },
+    "NamedCheck": {
+      "additionalProperties": true,
+      "description": "A named check: what to look at, how to compare, and optional scoring fields.",
+      "properties": {
+        "dimension": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "One of the ten dimensions, or your own. Default: from the word's definition.",
+          "title": "Dimension"
+        },
+        "severity": {
+          "default": "major",
+          "description": "A failed `critical` check fails the whole run.",
+          "enum": [
+            "critical",
+            "major",
+            "minor"
+          ],
+          "title": "Severity",
+          "type": "string"
+        },
+        "weight": {
+          "default": 1,
+          "description": "Share in the dimension's score.",
+          "minimum": 0,
+          "title": "Weight",
+          "type": "number"
+        },
+        "partial": {
+          "default": false,
+          "description": "Score the share of named sub-checks passed.",
+          "title": "Partial",
+          "type": "boolean"
+        },
+        "review": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Review"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Human review for this check. Default: from the group."
+        },
+        "explain": {
+          "default": true,
+          "description": "Store a written reason with the verdict.",
+          "title": "Explain",
+          "type": "boolean"
+        }
+      },
+      "title": "NamedCheck",
+      "type": "object"
+    },
+    "Reply": {
+      "additionalProperties": false,
+      "description": "One scripted reply.",
+      "properties": {
+        "when": {
+          "additionalProperties": true,
+          "description": "An event pattern; the first reply whose pattern matches is used.",
+          "title": "When",
+          "type": "object"
+        },
+        "reply": {
+          "description": "What the user says.",
+          "title": "Reply",
+          "type": "string"
+        }
+      },
+      "required": [
+        "when",
+        "reply"
+      ],
+      "title": "Reply",
+      "type": "object"
+    },
+    "Review": {
+      "additionalProperties": false,
+      "description": "Human review settings (design 8). Unset fields come from the enclosing group.",
+      "properties": {
+        "sample": {
+          "anyOf": [
+            {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Share of runs reviewed, 0 to 1. Default 0.1.",
+          "title": "Sample"
+        },
+        "always": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Runs always reviewed, such as `failed` or `critical`. Default `failed`.",
+          "title": "Always"
+        },
+        "reviewers": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Reviewers per run. Default 1.",
+          "title": "Reviewers"
+        },
+        "blind": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Hide the automatic verdict and the run's settings from reviewers. Default true.",
+          "title": "Blind"
+        },
+        "deadline": {
+          "anyOf": [
+            {
+              "pattern": "^[1-9][0-9]*(s|m|h|d)$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "How long reviews may take, such as 30m, 48h or 7d. Default 48h.",
+          "title": "Deadline"
+        }
+      },
+      "title": "Review",
+      "type": "object"
+    },
+    "Smoke": {
+      "additionalProperties": false,
+      "description": "Optional quick check: some of the suite's own tests, run first; stop if they fail.",
+      "properties": {
+        "tests": {
+          "description": "Names of the suite's own tests to run first.",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "title": "Tests",
+          "type": "array"
+        },
+        "repeats": {
+          "default": 1,
+          "description": "Runs per smoke test.",
+          "minimum": 1,
+          "title": "Repeats",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "tests"
+      ],
+      "title": "Smoke",
+      "type": "object"
+    },
+    "TestSpec": {
+      "additionalProperties": false,
+      "description": "One test, always written out in full: there is no `extends` (design 6.5).",
+      "properties": {
+        "description": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "One line, shown in reports and generated docs.",
+          "title": "Description"
+        },
+        "tags": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Words to filter with `--tags`.",
+          "title": "Tags"
+        },
+        "input": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Input"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "`message`, `files`, `context`; a plain line of text alone means the message."
+        },
+        "expect": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "$ref": "#/$defs/NamedCheck"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Named checks; all must hold, unless combined otherwise.",
+          "title": "Expect"
+        },
+        "held_out": {
+          "default": false,
+          "description": "Kept back for final results only (design 9.1).",
+          "title": "Held Out",
+          "type": "boolean"
+        },
+        "replace_tools": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "type": "string"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Test tool name -> fake tool, for this test.",
+          "title": "Replace Tools"
+        },
+        "agent": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The agent file, instead of the group's.",
+          "title": "Agent"
+        },
+        "user": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The simulated user file, instead of the group's.",
+          "title": "User"
+        },
+        "review": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Review"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Human review settings, instead of the group's."
+        }
+      },
+      "title": "TestSpec",
+      "type": "object"
+    },
+    "UseFile": {
+      "additionalProperties": false,
+      "description": "A library file, used under another name.",
+      "properties": {
+        "file": {
+          "description": "Path to a `define:` file in the project.",
+          "title": "File",
+          "type": "string"
+        },
+        "as": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Prefix for its words, as in `safety.only_after_approval`.",
+          "title": "As"
+        }
+      },
+      "required": [
+        "file"
+      ],
+      "title": "UseFile",
+      "type": "object"
+    },
+    "UserFile": {
+      "additionalProperties": false,
+      "description": "Who plays the human (design 6.14).",
+      "properties": {
+        "user": {
+          "description": "Name.",
+          "title": "User",
+          "type": "string"
+        },
+        "type": {
+          "default": "scripted",
+          "description": "`scripted` (repeatable) or `llm` (more realistic, adds variance).",
+          "enum": [
+            "scripted",
+            "llm"
+          ],
+          "title": "Type",
+          "type": "string"
+        },
+        "replies": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Reply"
+          },
+          "description": "Named replies, each with `when` and `reply`; matched in order.",
+          "title": "Replies",
+          "type": "object"
+        },
+        "persona": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "For `llm` users: who the user is and how they behave.",
+          "title": "Persona"
+        },
+        "model": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "For `llm` users: the model that plays the user.",
+          "title": "Model"
+        },
+        "max_turns": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Ends long conversations.",
+          "title": "Max Turns"
+        }
+      },
+      "required": [
+        "user"
+      ],
+      "title": "UserFile",
+      "type": "object"
+    },
+    "When": {
+      "additionalProperties": false,
+      "description": "When the workflow runs.",
+      "properties": {
+        "schedule": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "A cron expression, in UTC.",
+          "title": "Schedule"
+        },
+        "manual": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Can be started by hand.",
+          "title": "Manual"
+        },
+        "changes": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Path patterns; runs when a matching file changes.",
+          "title": "Changes"
+        }
+      },
+      "title": "When",
+      "type": "object"
+    },
+    "WorkflowFile": {
+      "additionalProperties": false,
+      "description": "When to run and what must pass (design 6.15).",
+      "properties": {
+        "workflow": {
+          "description": "Name.",
+          "title": "Workflow",
+          "type": "string"
+        },
+        "when": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/When"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "`schedule` (cron, UTC), `manual`, `changes` (path patterns)."
+        },
+        "agent": {
+          "description": "The agent file to test.",
+          "title": "Agent",
+          "type": "string"
+        },
+        "user": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The simulated user file.",
+          "title": "User"
+        },
+        "run": {
+          "description": "The group of tests to run.",
+          "title": "Run",
+          "type": "string"
+        },
+        "smoke": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Smoke"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Optional: a few of the suite's tests to run first; stop if they fail."
+        },
+        "vary": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Agent settings to compare, one run per combination (`agent` -> `config` -> `model`).",
+          "title": "Vary"
+        },
+        "repeats": {
+          "default": 1,
+          "description": "Runs per test.",
+          "minimum": 1,
+          "title": "Repeats",
+          "type": "integer"
+        },
+        "review": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Review"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Human review defaults."
+        },
+        "controls": {
+          "description": "Deliberately broken agents that must fail.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Controls",
+          "type": "array"
+        },
+        "require": {
+          "additionalProperties": {
+            "$ref": "#/$defs/NamedCheck"
+          },
+          "description": "Named pass rules on metrics, using the same matchers.",
+          "title": "Require",
+          "type": "object"
+        }
+      },
+      "required": [
+        "workflow",
+        "agent",
+        "run"
+      ],
+      "title": "WorkflowFile",
+      "type": "object"
+    }
+  }
+}

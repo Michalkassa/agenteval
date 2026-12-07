@@ -22,12 +22,18 @@ Duration = Annotated[str, Field(pattern=r"^[1-9][0-9]*(s|m|h|d)$")]
 
 
 class Strict(BaseModel):
-    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+    # Docstrings under fields become their descriptions in the JSON Schema, shown by
+    # editors when completing a keyword (design 13).
+    model_config = ConfigDict(extra="forbid", populate_by_name=True, use_attribute_docstrings=True)
 
 
 class UseFile(Strict):
+    """A library file, used under another name."""
+
     file: str
+    """Path to a `define:` file in the project."""
     as_: str | None = Field(default=None, alias="as")
+    """Prefix for its words, as in `safety.only_after_approval`."""
 
 
 def _library_kind(entry: Any) -> str:
@@ -43,17 +49,21 @@ UseEntry = Annotated[
 
 
 class Review(Strict):
-    """Human review settings (design 8).
+    """Human review settings (design 8). Unset fields come from the enclosing group."""
 
-    Fields left unset are filled from the enclosing group or workflow as settings
-    flow down; `resolved()` fills whatever is still unset with the defaults.
-    """
+    # Fields stay None until settings have flowed down; resolved() then fills the
+    # rest from REVIEW_DEFAULTS.
 
-    sample: float | None = Field(default=None, ge=0, le=1)  # share of runs reviewed
-    always: list[str] | None = None  # runs always reviewed, e.g. failed, critical
+    sample: float | None = Field(default=None, ge=0, le=1)
+    """Share of runs reviewed, 0 to 1. Default 0.1."""
+    always: list[str] | None = None
+    """Runs always reviewed, such as `failed` or `critical`. Default `failed`."""
     reviewers: int | None = Field(default=None, ge=1)
+    """Reviewers per run. Default 1."""
     blind: bool | None = None
+    """Hide the automatic verdict and the run's settings from reviewers. Default true."""
     deadline: Duration | None = None
+    """How long reviews may take, such as 30m, 48h or 7d. Default 48h."""
 
     def resolved(self) -> Review:
         """This review with every unset field taken from REVIEW_DEFAULTS."""
@@ -64,20 +74,31 @@ REVIEW_DEFAULTS = Review(sample=0.1, always=["failed"], reviewers=1, blind=True,
 
 
 class Limits(Strict):
+    """Limits on one run of the agent."""
+
     max_steps: int | None = Field(default=None, ge=1)
+    """Most steps per run."""
     max_tokens: int | None = Field(default=None, ge=1)
+    """Most tokens per run."""
     max_seconds: float | None = Field(default=None, gt=0)
+    """Longest a run may take."""
 
 
 class Scoring(Strict):
     """Scoring fields any named check can carry (design 6.12)."""
 
-    dimension: str | None = None  # None: taken from the word's definition
+    dimension: str | None = None
+    """One of the ten dimensions, or your own. Default: from the word's definition."""
     severity: Severity = "major"
+    """A failed `critical` check fails the whole run."""
     weight: float = Field(default=1, ge=0)
+    """Share in the dimension's score."""
     partial: bool = False
-    review: Review | None = None  # None: taken from the group
+    """Score the share of named sub-checks passed."""
+    review: Review | None = None
+    """Human review for this check. Default: from the group."""
     explain: bool = True
+    """Store a written reason with the verdict."""
 
 
 SCORING_FIELDS = frozenset(Scoring.model_fields)
@@ -90,13 +111,13 @@ def scoring_of(check: Any) -> Scoring:
     return Scoring.model_validate({k: v for k, v in check.items() if k in SCORING_FIELDS})
 
 
-class _ScoredCheck(Scoring):
-    """A named check as written: its scoring fields plus the check itself."""
+class NamedCheck(Scoring):
+    """A named check: what to look at, how to compare, and optional scoring fields."""
 
-    model_config = ConfigDict(extra="allow", populate_by_name=True)
+    model_config = ConfigDict(extra="allow", populate_by_name=True, use_attribute_docstrings=True)
 
     @model_validator(mode="after")
-    def _has_a_check(self) -> _ScoredCheck:
+    def _has_a_check(self) -> NamedCheck:
         if not self.model_extra:
             raise ValueError("this check says how to score it, but not what to look at")
         return self
@@ -111,5 +132,5 @@ def _keep_raw(value: Any, handler: ValidatorFunctionWrapHandler) -> Any:
 # shape depends on user-defined words, so the expander validates them. Only the scoring
 # fields at the top of each named check are validated here (deeper ones, inside
 # combinators, are checked when the tree is expanded).
-NamedChecks = dict[str, Annotated[_ScoredCheck, WrapValidator(_keep_raw)]]
+NamedChecks = dict[str, Annotated[NamedCheck, WrapValidator(_keep_raw)]]
 CheckTree = NamedChecks  # older name
