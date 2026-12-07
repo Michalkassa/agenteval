@@ -33,7 +33,9 @@ def test_detect_kind(data: dict, kind: str) -> None:
 
 
 def test_detect_kind_rejects_unknown() -> None:
-    with pytest.raises(ValueError):
+    from agenteval.errors import LoadError
+
+    with pytest.raises(LoadError):
         detect_kind({"suite": "x"})
 
 
