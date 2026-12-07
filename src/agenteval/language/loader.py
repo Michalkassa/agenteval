@@ -7,19 +7,17 @@ key (6.2) and validates it against the pydantic schema for that kind.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ValidationError
 
 from agenteval.errors import LoadError, Location, Problem
 from agenteval.language.grammar import FILE_KINDS
+from agenteval.language.positions import NodePath, _field, _start, locate
 from agenteval.language.schema import SCHEMAS
-
-# A path to a node inside a parsed file: mapping keys and list indexes, from the root.
-NodePath = Sequence[str | int]
 
 _UNKNOWN = Path("<input>")
 
@@ -34,43 +32,6 @@ class LoadedFile:
     def locate(self, node_path: NodePath) -> Location:
         """Return file:line:col of the node at `node_path` in this file."""
         return locate(self.raw, node_path, self.path)
-
-
-def _field(node_path: NodePath) -> str:
-    return ".".join(str(part) for part in node_path)
-
-
-def locate(raw: Any, node_path: NodePath, file: Path = _UNKNOWN) -> Location:
-    """Return the 1-based line and column of the node at `node_path`.
-
-    A mapping entry points at its key, a list item at the item. If the path leaves
-    the parsed tree (or a value has no position, as in a plain dict), the location
-    of the deepest node that has one is returned instead.
-    """
-    line, column = _start(raw)
-    node = raw
-    for part in node_path:
-        lc = getattr(node, "lc", None)
-        try:
-            child = node[part]
-        except (KeyError, IndexError, TypeError):
-            break
-        if lc is not None:
-            try:
-                pos = lc.key(part) if isinstance(node, dict) else lc.item(part)
-            except (KeyError, IndexError, TypeError):
-                pos = None
-            if pos is not None:
-                line, column = pos[0], pos[1]
-        node = child
-    return Location(file=file, line=line + 1, column=column + 1, field=_field(node_path))
-
-
-def _start(node: Any) -> tuple[int, int]:
-    lc = getattr(node, "lc", None)
-    if lc is None or lc.line is None:
-        return 0, 0
-    return lc.line, lc.col
 
 
 def _yaml_type(data: Any) -> str:
@@ -249,9 +210,12 @@ def _plain(node: Any) -> Any:
 def load_file(path: Path) -> LoadedFile:
     """Parse, check style, detect kind and validate one file.
 
-    Tabs are reported before parsing. Flow-style and first-key problems are
-    reported together, so one run shows them all.
+    Tabs are reported before parsing (the file cannot be read without them fixed).
+    Flow-style, first-key and schema problems are then reported together in one
+    LoadError, so one run shows them all.
     """
+    from agenteval.language.schema_problems import problems_from_validation
+
     text = path.read_text(encoding="utf-8")
     tabs = find_tabs(text, path)
     if tabs:
@@ -262,11 +226,31 @@ def load_file(path: Path) -> LoadedFile:
         kind = detect_kind(raw, path)
     except LoadError as exc:
         raise LoadError(exc.problems + problems) from None
+    schema = SCHEMAS[kind]
+    try:
+        model = schema.model_validate(raw)
+    except ValidationError as exc:
+        problems += problems_from_validation(exc, raw, path, schema)
     if problems:
         raise LoadError(problems)
-    # TODO: map pydantic errors to Problems with line numbers (#8).
-    model = SCHEMAS[kind].model_validate(raw)
     return LoadedFile(path=path, kind=kind, raw=raw, model=model)
+
+
+def load_files(paths: Iterable[Path]) -> tuple[dict[Path, LoadedFile], list[Problem]]:
+    """Load every file, collecting the problems of all of them instead of stopping."""
+    loaded: dict[Path, LoadedFile] = {}
+    problems: list[Problem] = []
+    for path in paths:
+        try:
+            loaded[path] = load_file(path)
+        except LoadError as exc:
+            problems += exc.problems
+        except OSError as exc:
+            location = Location(file=path, line=1, column=1, field="")
+            problems.append(
+                Problem(location=location, message=f"cannot read the file: {exc.strerror}")
+            )
+    return loaded, problems
 
 
 def load_reachable(root: Path) -> dict[Path, LoadedFile]:

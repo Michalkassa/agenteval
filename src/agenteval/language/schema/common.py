@@ -7,7 +7,9 @@ from typing import Annotated, Any, Literal
 from pydantic import (
     BaseModel,
     ConfigDict,
+    Discriminator,
     Field,
+    Tag,
     ValidatorFunctionWrapHandler,
     WrapValidator,
     model_validator,
@@ -28,7 +30,16 @@ class UseFile(Strict):
     as_: str | None = Field(default=None, alias="as")
 
 
-UseEntry = str | UseFile
+def _library_kind(entry: Any) -> str:
+    return "<file>" if isinstance(entry, (dict, UseFile)) else "<name>"
+
+
+# `std` or a path, or a mapping with `file` and `as`. Tags in <angle brackets> are
+# dropped from error paths (see schema_problems).
+UseEntry = Annotated[
+    Annotated[str, Tag("<name>")] | Annotated[UseFile, Tag("<file>")],
+    Discriminator(_library_kind),
+]
 
 
 class Review(Strict):

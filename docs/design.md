@@ -1059,6 +1059,8 @@ checks/statistics.yaml:38:5  define.flags_leak.examples.fail
 3 problems in 2 files.
 ```
 
+Problems are sorted by file and line, and all of them are reported in one run rather than stopping at the first. A misspelt keyword gets the closest keyword allowed at that place (or the list of allowed ones); a misspelt word gets the closest word in scope and the file that defines it; a value with the wrong form (an `entry`, a `deadline`) gets an example of the right one.
+
 The schema is published as JSON Schema, generated from the same models the engine uses, so editors such as VS Code autocomplete keywords and underline mistakes as you type.
 
 ---

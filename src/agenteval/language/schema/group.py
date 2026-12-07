@@ -40,13 +40,14 @@ class TestSpec(Strict):
 
 def _test_or_group(entry: Any) -> str:
     # Under `tests:`, an entry with its own `tests:` is a group; anything else is a test.
+    # Tags are in <angle brackets> so error paths can drop them (see schema_problems).
     if isinstance(entry, dict):
-        return "group" if "tests" in entry else "test"
-    return "group" if isinstance(entry, InnerGroup) else "test"
+        return "<group>" if "tests" in entry else "<test>"
+    return "<group>" if isinstance(entry, InnerGroup) else "<test>"
 
 
 TestOrGroup = Annotated[
-    Annotated[TestSpec, Tag("test")] | Annotated["InnerGroup", Tag("group")],
+    Annotated[TestSpec, Tag("<test>")] | Annotated["InnerGroup", Tag("<group>")],
     Discriminator(_test_or_group),
 ]
 
