@@ -14,7 +14,7 @@ from typing import Any
 
 from pydantic import BaseModel, ValidationError
 
-from agenteval.errors import LoadError, Location, Problem
+from agenteval.errors import LoadError, Location, Problem, suggest
 from agenteval.language.grammar import FILE_KINDS
 from agenteval.language.positions import NodePath, _field, _start, locate
 from agenteval.language.schema import SCHEMAS
@@ -253,6 +253,181 @@ def load_files(paths: Iterable[Path]) -> tuple[dict[Path, LoadedFile], list[Prob
     return loaded, problems
 
 
-def load_reachable(root: Path) -> dict[Path, LoadedFile]:
-    """Load a workflow (or group) and every file it reaches via use/agent/user/run/controls."""
-    raise NotImplementedError
+# References between files (design 4.2 step 1).
+#
+# A reference is a path from the project folder (where agenteval runs), with or
+# without the .yaml extension: `agent: agents/meta-statistician`. Libraries in `use:`
+# are `std` or a file inside the project.
+
+STD = "std"
+STD_PATH = Path(__file__).resolve().parent.parent / "std" / "std.yaml"
+_EXTENSIONS = (".yaml", ".yml")
+_KEYWORDS = ("use", "agent", "user", "run", "controls")
+
+
+@dataclass(frozen=True)
+class Reference:
+    """A path written in one file that names another file."""
+
+    location: Location  # where it is written
+    keyword: str  # use, agent, user, run or controls
+    target: str  # the path as written
+    kind: str  # the kind of file it must name, one of FILE_KINDS
+
+
+def references(loaded: LoadedFile) -> list[Reference]:
+    """Every file reference in a loaded file, in the order written."""
+    from agenteval.language.schema import GroupSpec, WorkflowFile
+    from agenteval.language.schema.common import UseFile
+    from agenteval.language.schema.group import GroupBody, TestSpec
+
+    found: list[Reference] = []
+
+    def add(node_path: tuple[str | int, ...], target: str | None, kind: str) -> None:
+        if target is not None:
+            keyword = next(str(p) for p in reversed(node_path) if p in _KEYWORDS)
+            found.append(Reference(loaded.locate(node_path), keyword, target, kind))
+
+    def group(body: GroupBody, at: tuple[str | int, ...]) -> None:
+        for index, entry in enumerate(body.use or []):
+            if isinstance(entry, UseFile):
+                add((*at, "use", index, "file"), entry.file, "define")
+            else:
+                add((*at, "use", index), entry, "define")
+        add((*at, "agent"), body.agent, "agent")
+        add((*at, "user"), body.user, "user")
+        for name, child in body.tests.items():
+            if isinstance(child, TestSpec):
+                add((*at, "tests", name, "agent"), child.agent, "agent")
+                add((*at, "tests", name, "user"), child.user, "user")
+            else:
+                group(child, (*at, "tests", name))
+
+    model = loaded.model
+    if isinstance(model, WorkflowFile):
+        add(("agent",), model.agent, "agent")
+        add(("user",), model.user, "user")
+        add(("run",), model.run, "group")
+        for index, control in enumerate(model.controls):
+            add(("controls", index), control, "agent")
+    elif isinstance(model, GroupSpec):
+        group(model, ())
+    return found
+
+
+def resolve(reference: Reference, project: Path) -> tuple[Path | None, Problem | None]:
+    """The file a reference names, or a Problem saying why it names none."""
+    location = reference.location
+    target = reference.target.strip()
+    library = reference.kind == "define"
+
+    if library and target == STD:
+        return STD_PATH, None
+    if "://" in target or (library and ":" in target and not Path(target).drive):
+        return None, Problem(
+            location=location,
+            message=f"{target!r} is not a local file; libraries are `std` or files in the project.",
+            hint="To share words between projects, copy the file in.",
+        )
+    base = project / target
+    candidates = (
+        [base]
+        if base.suffix in _EXTENSIONS
+        else [base.with_name(base.name + e) for e in _EXTENSIONS]
+    )
+    if library and not _inside(base, project):
+        return None, Problem(
+            location=location,
+            message=f"{target!r} is outside the project; libraries must be files in the project.",
+        )
+    for candidate in candidates:
+        if candidate.is_file():
+            return candidate, None
+    looked = " or ".join(_shown(c, project) for c in candidates)
+    return None, Problem(
+        location=location,
+        message=f"{target!r} does not exist (looked for {looked}).",
+        hint=_similar_file(base, project),
+    )
+
+
+def load_reachable(
+    root: Path, project: Path | None = None
+) -> tuple[dict[Path, LoadedFile], list[Problem]]:
+    """Load `root` and every file it reaches through use, agent, user, run and controls.
+
+    Paths in references are read from `project` (default: the working folder).
+    Each file is loaded once, however often it is reached, so cycles end. Problems
+    from every file are collected: files that fail to load, references to missing
+    files (at the place they are written) and references to the wrong kind of file.
+    """
+    project = (project or Path.cwd()).resolve()
+    loaded: dict[Path, LoadedFile] = {}
+    problems: list[Problem] = []
+    seen: set[Path] = set()
+    queue: list[tuple[Path, Reference | None]] = [(root.resolve(), None)]
+    while queue:
+        path, reference = queue.pop(0)
+        if path in seen:
+            if reference is not None and path in loaded:
+                problems += _wrong_kind(reference, loaded[path], project)
+            continue
+        seen.add(path)
+        found, file_problems = load_files([path])
+        problems += file_problems
+        if path not in found:
+            continue
+        loaded[path] = found[path]
+        if reference is not None:
+            problems += _wrong_kind(reference, found[path], project)
+        for ref in references(found[path]):
+            target, problem = resolve(ref, project)
+            if problem is not None:
+                problems.append(problem)
+            elif target is not None:
+                queue.append((target.resolve(), ref))
+    return loaded, problems
+
+
+def _wrong_kind(reference: Reference, target: LoadedFile, project: Path) -> list[Problem]:
+    if target.kind == reference.kind:
+        return []
+    return [
+        Problem(
+            location=reference.location,
+            message=f"{_shown(target.path, project)} is {_a(target.kind)} file, "
+            f"but {reference.keyword!r} needs {_a(reference.kind)} file.",
+        )
+    ]
+
+
+def _a(kind: str) -> str:
+    return f"an {kind}" if kind[0] in "aeiou" else f"a {kind}"
+
+
+def _inside(path: Path, project: Path) -> bool:
+    try:
+        path.resolve().relative_to(project)
+    except ValueError:
+        return False
+    return True
+
+
+def _shown(path: Path, project: Path) -> str:
+    try:
+        return str(path.resolve().relative_to(project))
+    except ValueError:
+        return str(path)
+
+
+def _similar_file(base: Path, project: Path) -> str | None:
+    """`Did you mean ...?` naming a YAML file next to where the missing one would be."""
+    folder = base.parent
+    if not folder.is_dir():
+        return None
+    stems = {p.stem: p for p in folder.iterdir() if p.suffix in _EXTENSIONS}
+    match = suggest(base.stem if base.suffix in _EXTENSIONS else base.name, stems)
+    if match is None:
+        return None
+    written = _shown(stems[match], project).removesuffix(stems[match].suffix)
+    return f"Did you mean {written!r}?"
