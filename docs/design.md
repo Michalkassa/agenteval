@@ -803,6 +803,13 @@ One row per check: how often it passed, failed and errored, across real runs and
 
 Every run stores the agent's commit, model name, config, adapter version, seed and the framework version, shown in the report.
 
+Results are kept on disk and never overwritten. Each `agenteval run` writes a new folder, `results/<date>-<time>-<workflow>/`, with `-2` added if that name is taken. In it:
+- `runs.jsonl` has one line per run: the test, setting, repeat, run record, state and scores.
+- `traces/<run>.jsonl` holds the trace, one event per line.
+- `files/<run>/` and `start/<run>/` hold the files the agent left and the files it started with.
+
+A run's line is written last, so a run is saved whole or not at all, and saving a run id twice is refused. Every line carries a `format` number: an older agenteval refuses results in a newer format rather than misreading them. A stored run reads back exactly, so its checks can be evaluated again without running the agent. Opening a held-out run's trace is written to `held_out_log.jsonl`, with who opened it and when.
+
 ---
 
 ## 10. Statistics and reporting
