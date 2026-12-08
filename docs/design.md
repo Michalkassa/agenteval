@@ -338,6 +338,18 @@ tests:
 | `input` | What this run was given |
 | `metrics` | Aggregated results, in workflow `require` rules (see 6.15) |
 
+What each subject gives, exactly:
+
+- `output` is the agent's last message. A run where the agent never answered has no `output`, so a check on it is an error.
+- `files` → a path is that file's text (bytes if it isn't UTF-8 text). A path never written is missing. A glob (`*`, `?`, `[`; `*` crosses folders) gives every matching file as path → text, and an empty map when nothing matches, so `count` can say none were written. A matcher or transform straight under `files` looks at every file at once.
+- `trace` gives every event with every field (`from`, not `from_`), so `where:` can look at any field of any event.
+- `tools` gives each tool call with the result the agent got back: `name`, `actor`, `args`, `result` and `text`. A call is paired with the next `tool_result` for the same tool. A call with no result has `result` and `text` empty.
+- `usage`: `steps` counts every event that isn't the user's, `turns` counts the agent's messages, and `tokens` and `seconds` add up the steps. `cost` is missing until runs record prices.
+- `agent` → a role gives the same subjects for that role's share: its own events, messages and usage, and its last message as `output`. Files, state and input are shared with the whole run. A role that took no part has an empty share, so `messages: count: at_least: 1` fails rather than errors.
+- `input` gives `message`, `files` (their paths) and `context`.
+
+Several subjects in one check must all hold, with the same rule as matchers: any error makes an error, otherwise any fail makes a fail.
+
 **Transforms** reshape a subject. They are one more level of indentation, like a field.
 
 | Transform | Gives |
