@@ -470,6 +470,8 @@ How the membership, list, each-item and structure matchers read:
 
 When a matcher's value is another subject (`found_in`, `gap_to`, `ratio_to`), the subject is written nested, with its last part as the value: `gap_to` → `metrics` → `dev: pass_rate`.
 
+`found_in` passes when the value appears in the other subject's text. A list, such as `tools: text` (the text of every tool result), counts as all its items. `gap_to` is the other subject minus this one, and `ratio_to` is this one divided by the other. The number matchers beside them check that result: `gap_to: state: model: auc` with `at_most: 0.05`. An other subject that isn't there makes the check an error. Over a list, a path reads that field from every item.
+
 Several matchers under one subject must all hold.
 
 Every matcher gives one of three outcomes, each with an explanation a person can read: pass, fail, or **error**, when the check cannot be decided. A missing subject (9.3), a value of the wrong type (`at_most` on text that is not a number), or a matcher written wrong (an invalid `matches` pattern, `between` without `max`) is an error, never a pass or a fail. When several matchers sit under one subject, any error makes the result an error, and otherwise any fail makes it a fail; `not` turns a pass into a fail and back, but leaves an error an error. `exists: false` is the one matcher that passes on a missing subject. Text matchers compare case by case unless `case_sensitive: false` sits beside them. Number matchers also accept text that is exactly a number, such as `"0.83"`. `contains` on a list looks for the item. `approx` without `tolerance` allows 1% of the expected value. `between` includes `min` and `max`.
@@ -494,8 +496,7 @@ expect:
       numbers:
         each:
           found_in:
-            trace:
-              tool_results: text
+            tools: text
 ```
 
 ### 6.9 Combining checks

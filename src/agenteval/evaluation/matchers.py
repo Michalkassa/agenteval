@@ -13,6 +13,7 @@ import json
 import math
 import re
 from collections.abc import Callable
+from contextvars import ContextVar
 from dataclasses import dataclass
 from itertools import pairwise
 from pathlib import Path
@@ -75,7 +76,12 @@ def match_all(actual: Any, spec: Any) -> MatchResult:
         return error(f"expected matchers indented below the subject, not {_shown(spec)}")
     if "where" in spec:
         return _match_where(actual, spec)
-    modifiers = {k: v for k, v in spec.items() if k in MATCHER_MODIFIERS}
+    compared = [key for key in COMPARED if key in spec]
+    if compared:
+        return _match_compared(actual, compared[0], spec)
+    modifiers = {
+        k: v for k, v in spec.items() if k in MATCHER_MODIFIERS and not _is_own_field(actual, k, v)
+    }  # `state: model: …` is the model field, not judge's `model`
     results: list[MatchResult] = []
     for key, expected in spec.items():
         if key in modifiers:
@@ -701,5 +707,76 @@ def _fields(spec: dict[str, Any]) -> str:
     return ", ".join(f"{k}: {_shown(v)}" for k, v in spec.items())
 
 
-# Still to come: found_in, change and comparison families (#24).
+# Matchers whose value is another subject (design 6.8): `found_in`, `gap_to`, `ratio_to`.
+# The subject is written nested, with its last part as the value; `subjects.check`
+# sets READ_SUBJECT so these can read it from the same run.
+
+READ_SUBJECT: ContextVar[Callable[[Any], Any] | None] = ContextVar("read_subject", default=None)
+COMPARED = ("gap_to", "ratio_to")
+
+
+def _other(spec: Any, word: str) -> Any:
+    """Another subject's value; an error MatchResult when it cannot be read."""
+    read = READ_SUBJECT.get()
+    if read is None:
+        return error(f"'{word}' needs a run to read another subject from")
+    value = read(spec)
+    if isinstance(value, Missing):
+        return error(f"{value}, so '{word}' cannot be checked")
+    return value
+
+
+def _text_of(value: Any) -> str:
+    if isinstance(value, str):
+        return value
+    if isinstance(value, list):
+        return "\n".join(_text_of(item) for item in value if item is not None)
+    return json.dumps(value, ensure_ascii=False, default=str)
+
+
+def _found_in(actual: Any, expected: Any, modifiers: dict[str, Any]) -> MatchResult:
+    other = _other(expected, "found_in")
+    if isinstance(other, MatchResult):
+        return other
+    number = _number(actual)
+    wanted = (
+        _shown_number(number) if number is not None and not isinstance(actual, str) else str(actual)
+    )
+    return verdict(
+        wanted in _text_of(other),
+        f"{_shown(actual)} is found in it",
+        f"{_shown(actual)} is not found in it",
+    )
+
+
+def _shown_number(number: float) -> str:
+    return str(int(number)) if number.is_integer() else repr(number)
+
+
+def _match_compared(actual: Any, word: str, spec: dict[str, Any]) -> MatchResult:
+    """`gap_to` (the other minus this) or `ratio_to` (this divided by the other); the
+    number matchers beside it check that result."""
+    rest = {k: v for k, v in spec.items() if k != word}
+    if not rest:
+        return error(f"'{word}' needs a number matcher beside it, such as at_most: 0.1")
+    if isinstance(actual, Missing):
+        return error(f"{actual}, so '{word}' cannot be checked")
+    other = _other(spec[word], word)
+    if isinstance(other, MatchResult):
+        return other
+    this, that = _number(actual), _number(other)
+    if this is None or that is None:
+        return error(f"'{word}' compares numbers, not {_shown(actual)} and {_shown(other)}")
+    if word == "ratio_to" and that == 0:
+        return error("'ratio_to' cannot divide by 0")
+    value = round(that - this if word == "gap_to" else this / that, 10)  # 0.84 - 0.81 is 0.03
+    result = match_all(value, rest)
+    label = "gap" if word == "gap_to" else "ratio"
+    return MatchResult(
+        result.passed, result.value, f"{label} {_shown_number(value)}: {result.explanation}"
+    )
+
+
+MATCHERS["found_in"] = _found_in
+
 # `judge` and `similar_to` go to JudgeService (#53, #55).
