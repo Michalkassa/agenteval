@@ -43,12 +43,15 @@ def _now() -> datetime:
 
 
 class ResultsStore:
-    def __init__(self, root: Path, *, clock: Clock = _now):
+    def __init__(self, root: Path, *, clock: Clock = _now, canary: str | None = None):
         self.root = root
         self.clock = clock
+        self.canary = canary  # written into every results file, so reading one shows (9.6)
 
     @classmethod
-    def create(cls, base: Path | None, workflow: str, *, clock: Clock = _now) -> ResultsStore:
+    def create(
+        cls, base: Path | None, workflow: str, *, clock: Clock = _now, canary: str | None = None
+    ) -> ResultsStore:
         """A new, empty results folder under `base`; never one that already exists.
 
         With no `base`, the project's results folder (from `agenteval.yaml`).
@@ -66,7 +69,7 @@ class ResultsStore:
                 root.mkdir()
             except FileExistsError:
                 continue
-            return cls(root, clock=clock)
+            return cls(root, clock=clock, canary=canary)
         raise StoreError(f"could not find a free results folder for {name!r} in {base}")
 
     # Saving.
@@ -89,9 +92,12 @@ class ResultsStore:
             "state": run.state,
             "scores": [score.to_dict() for score in run.scores],
         }
+        header = {"format": FORMAT, "run": run.id}
+        if self.canary:
+            line["canary"] = header["canary"] = self.canary
         # Check everything before writing anything, so a refused run leaves nothing behind.
         text = _dumps(line, run.id)
-        trace = [_dumps({"format": FORMAT, "run": run.id}, run.id)]
+        trace = [_dumps(header, run.id)]
         trace += [_dumps(step.to_dict(), run.id) for step in run.trace]
         for relative in [*run.files, *run.initial_files]:
             _safe_relative(relative, run.id)

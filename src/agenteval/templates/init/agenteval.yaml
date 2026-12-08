@@ -1,3 +1,4 @@
 project: NAME
 agent_root: ..                 # the agent's repository, from this folder
 results: results               # where results go, from this folder
+canary: CANARY   # a run that reads the tests or results shows this, and is marked contaminated

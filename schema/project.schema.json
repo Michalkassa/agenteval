@@ -19,6 +19,19 @@
       "description": "Where results go, from this folder.",
       "title": "Results",
       "type": "string"
+    },
+    "canary": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "A random marker planted in the tests and results. A run whose trace or files hold\nit read them, and is marked contaminated (design 9.6). `agenteval init` writes one.",
+      "title": "Canary"
     }
   },
   "required": [

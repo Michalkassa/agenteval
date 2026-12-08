@@ -909,6 +909,24 @@ Results are kept on disk and never overwritten. Each `agenteval run` writes a ne
 
 A run's line is written last, so a run is saved whole or not at all, and saving a run id twice is refused. Every line carries a `format` number: an older agenteval refuses results in a newer format rather than misreading them. A stored run reads back exactly, so its checks can be evaluated again without running the agent. Opening a held-out run's trace is written to `held_out_log.jsonl`, with who opened it and when.
 
+### 9.6 Keeping the agent away from its tests
+
+An agent that can find its tests or past results can pass without the skill being tested. Its `eval/` folder sits in its own repository, so this is guarded in layers:
+
+| Layer | Stops | Status |
+| --- | --- | --- |
+| A fresh folder per run holding only the test's input files | Finding the tests or results in its working folder | Done |
+| Scores computed by agenteval after the agent has stopped, never sent back | Editing or learning its score | Done |
+| **Canaries** | A run that read the tests or results anyway counts as an error, never a pass | Done |
+| A warning when a run changes files outside its folder | Memory carrying over between runs | Planned |
+| File tools refuse paths outside the run's folder | Reading `eval/` through tools | Planned |
+| `state` read by the adapter, not from a file the agent writes | Faked evidence | Planned |
+| A container that mounts an empty folder over `eval/` | Everything above, for agents that run code | Planned |
+
+**Canaries.** `agenteval init` puts a random `canary:` in `agenteval.yaml` and in a comment at the top of each suite, and the results store writes it into every results file. None of those reach the run's folder. After each run, the trace (messages, tool arguments, tool results) and the final files are searched for it. A run where it turns up is **contaminated**: every score becomes an error, `contaminated: the agent read the tests or results (canary found in event 3)`. Reading a suite file is enough; the agent need not repeat it. Keep the comment in every suite you write.
+
+Where you can, keep held-out tests and results outside the agent's repository: `results:` in `agenteval.yaml` can point anywhere.
+
 ---
 
 ## 10. Statistics and reporting

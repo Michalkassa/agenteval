@@ -1,3 +1,4 @@
+# canary: CANARY (keep this line: it shows when the agent reads this file)
 group: smoke
 tests:
   answers:
