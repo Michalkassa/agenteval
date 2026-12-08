@@ -95,10 +95,15 @@ def _yaml_files(folder: Path) -> Iterator[Path]:
         if path.name.startswith("."):
             continue
         if path.is_dir():
-            if path.name not in _SKIPPED and not (path / "pyvenv.cfg").exists():
+            if path.name not in _SKIPPED and not _tools_folder(path):
                 yield from _yaml_files(path)
         elif path.suffix in _EXTENSIONS:
             yield path
+
+
+def _tools_folder(folder: Path) -> bool:
+    """A virtual environment, or a copy of agenteval itself (`eval/agenteval`, design 4.3)."""
+    return (folder / "pyvenv.cfg").exists() or (folder / "src" / "agenteval").is_dir()
 
 
 def _ours(path: Path) -> bool:

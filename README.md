@@ -45,6 +45,14 @@ Run it five times and see which checks passed:
 agenteval run tests/data-science-agent.yaml --repeats 5
 ```
 
+## Add it to your agent's repository
+
+```bash
+git submodule add https://github.com/Michalkassa/agenteval eval/agenteval
+pip install -r eval/agenteval/requirements.txt
+python eval/agenteval validate          # checks the files in eval/
+```
+
 ## How it works
 
 1. **Tests** give the agent an input and list named checks.
