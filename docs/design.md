@@ -143,7 +143,7 @@ my-agent/                        the agent's own repository, unchanged
 ```
 
 - **`eval/` is the project folder.** Every path in a test, agent, user or workflow file is read from it, so `input: files: - tasks/gt-01/attacks.csv` means `eval/tasks/gt-01/attacks.csv`.
-- **`agenteval.yaml` marks it.** agenteval looks for this file in the folder it runs in and then in each folder above, the way git finds `.git`. That means it works from the agent's root, from `eval/` or from anywhere below. `--project <folder>` names the project folder outright. The file is small:
+- **`agenteval.yaml` marks it.** agenteval looks for this file in the folder it runs in and then in each folder above, the way git finds `.git`, and from the agent's root it also finds `eval/agenteval.yaml`. That means it works from the agent's root, from `eval/` or from anywhere below. `agenteval --project <folder> <command>` names the project folder outright. A path typed on the command line is read from the folder the command was run in when it is there (`eval/workflows/quick.yaml` from the agent's root), and from the project folder otherwise. The file is small:
 
   ```yaml
   project: meta-statistician
@@ -1165,7 +1165,7 @@ require:
 | `agenteval compare <a> <b>` | Paired comparison of two result sets, with significance |
 | `agenteval replay <run>` | Steps through one run's trace, message by message |
 
-Every command finds the project folder the same way: `--project`, or the nearest `agenteval.yaml` from the folder it runs in upward, or, when run as `python eval/agenteval`, the folder holding that copy (4.3). Results go to the project's `results` folder.
+Every command finds the project folder the same way: `--project`, or the nearest `agenteval.yaml` from the folder it runs in upward (or in `eval/` below it), or, when run as `python eval/agenteval`, the folder holding that copy (4.3). Results go to the project's `results` folder.
 
 `agenteval plan` checks every file the workflow reaches and shows the problems instead if there are any. Otherwise it prints the totals (runs per test, setting and repeat, control runs, smoke runs, held-out tests left out, expected review load) and a table of runs per test, per setting and per control agent. `--vary` values are read as YAML, so `0.7` is a number and `q8` is text.
 
