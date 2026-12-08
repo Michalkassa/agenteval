@@ -48,8 +48,15 @@ class ResultsStore:
         self.clock = clock
 
     @classmethod
-    def create(cls, base: Path, workflow: str, *, clock: Clock = _now) -> ResultsStore:
-        """A new, empty results folder under `base`; never one that already exists."""
+    def create(cls, base: Path | None, workflow: str, *, clock: Clock = _now) -> ResultsStore:
+        """A new, empty results folder under `base`; never one that already exists.
+
+        With no `base`, the project's results folder (from `agenteval.yaml`).
+        """
+        if base is None:
+            from agenteval.language.project import results_folder
+
+            base = results_folder(Path.cwd())
         stamp = clock().strftime("%Y%m%d-%H%M%S")
         name = f"{stamp}-{re.sub(r'[^A-Za-z0-9._-]+', '-', workflow).strip('-') or 'run'}"
         base.mkdir(parents=True, exist_ok=True)

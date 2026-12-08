@@ -54,7 +54,8 @@ def main(
 ) -> None:
     """Every command runs in the project folder, so file references read from it (4.3)."""
     global CALLER
-    from agenteval.language.project import find_project
+    from agenteval.errors import LoadError
+    from agenteval.language.project import add_to_python_path, find_project
 
     if version:
         typer.echo(__version__)
@@ -63,7 +64,12 @@ def main(
     if project is not None and not project.is_dir():
         typer.echo(f"--project {project}: there is no such folder", err=True)
         raise typer.Exit(2)
-    os.chdir(find_project(CALLER, project))
+    folder = find_project(CALLER, project)
+    os.chdir(folder)
+    try:
+        add_to_python_path(folder)
+    except LoadError:
+        pass  # a broken agenteval.yaml is reported by the command, as any other file
 
 
 def _typed(path: Path) -> Path:
