@@ -720,6 +720,8 @@ A library path is read from the project folder, like every path (6.2), and must 
 
 Scoring fields sit beside the check they score, at the top of a named check. A named check that holds only scoring fields, and nothing to look at, is an error.
 
+Every named check gets a score: pass, fail or error, a value and an explanation (empty with `explain: false`). A run passes when no `critical` or `major` check fails. If none fails but one of them is an error, the run's outcome is an error. `minor` checks are reported but never decide it. A check that crashes is an error, and the other checks are still scored.
+
 ### 6.13 Agent files
 
 | Keyword | Does |
