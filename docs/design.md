@@ -172,6 +172,8 @@ class Judge(Protocol):                                  # for code judges
 class NumbersTraceable: ...
 ```
 
+YAML names a plug-in by its registered name (`environment: tempdir`) or by an entry, `python:module:Class`, which imports the class from any package on the Python path; that is how an agent file names its adapter. Built-in plug-ins are registered before any lookup. An entry is checked when it is loaded, not halfway through a run: a module that isn't there, a misspelt class (with the closest name in that module), a failing import, or a class missing a method of its kind's protocol each give one clear error. In stored traces a step keeps only the fields that are set, and the hand-off source is written `from`, as event patterns write it.
+
 ### 5.1 How tool calls reach the trace
 
 Tools belong to the agent. The framework never runs them; it records them. The adapter reports every call and result as a standard event, using the test-side names from the agent file's `tools:` mapping.

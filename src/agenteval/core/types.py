@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields
 from enum import Enum
 from pathlib import Path
 from typing import Any
 
-from agenteval.errors import Location
+from agenteval.errors import Location, did_you_mean
 
 EVENT_TYPES = (
     "message",
@@ -43,7 +43,11 @@ MISSING = Missing()
 
 @dataclass
 class Step:
-    """One event in the trace."""
+    """One event in the trace.
+
+    `to_dict` gives the stored form, with the field names event patterns use
+    (`from`, not `from_`) and empty fields left out; `from_dict` reads it back.
+    """
 
     type: str  # one of EVENT_TYPES
     actor: str  # "user", "agent", or a sub-agent role such as "reviewer"
@@ -55,6 +59,34 @@ class Step:
     from_: str | None = None  # hand-off source
     tokens: int = 0
     seconds: float = 0.0
+
+    def __post_init__(self) -> None:
+        if self.type not in EVENT_TYPES:
+            message = f"{self.type!r} is not an event type; the types are {', '.join(EVENT_TYPES)}."
+            hint = did_you_mean(self.type, EVENT_TYPES)
+            raise ValueError(f"{message} {hint}" if hint else message)
+
+    def to_dict(self) -> dict[str, Any]:
+        data: dict[str, Any] = {}
+        for f in fields(self):
+            value = getattr(self, f.name)
+            if value is None or value == {} or (f.name in ("tokens", "seconds") and value == 0):
+                continue
+            data[_STORED_NAME.get(f.name, f.name)] = value
+        return data
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> Step:
+        names = {_STORED_NAME.get(f.name, f.name): f.name for f in fields(cls)}
+        unknown = [key for key in data if key not in names]
+        if unknown:
+            raise ValueError(
+                f"a step has no field {unknown[0]!r}; its fields are {', '.join(names)}."
+            )
+        return cls(**{names[key]: value for key, value in data.items()})
+
+
+_STORED_NAME = {"from_": "from"}  # Python name -> the name in events and stored traces
 
 
 class Outcome(str, Enum):
@@ -79,6 +111,18 @@ class Score:
         if self.passed is None:
             return Outcome.ERROR
         return Outcome.PASS if self.passed else Outcome.FAIL
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "check": self.check,
+            "passed": self.passed,
+            "value": self.value,
+            "explanation": self.explanation,
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> Score:
+        return cls(data["check"], data["passed"], data["value"], data["explanation"])
 
 
 @dataclass
