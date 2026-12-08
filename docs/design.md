@@ -555,6 +555,8 @@ An **event pattern** describes trace events, one field per line; any field can h
 
 A plain value means `equals`; a map holds matchers. An event without a field doesn't match a pattern that names it (a message has no `tool`), so a pattern can be tried on every event. Under `args`, matchers alone check the arguments as text (`args: contains: test`), and other keys go into one argument (`args: path: contains: test`). A misspelt field or a broken matcher makes the pattern an error.
 
+`count` takes its pattern under `of` and a number matcher beside it (`count: of: tool: run_python, at_most: 10`). When the agent's tools are known, a pattern naming a tool the agent doesn't have makes the check an error (9.3).
+
 | Check | Passes when |
 | --- | --- |
 | `happened` | At least one event matches |

@@ -6,11 +6,12 @@ Checks: happened, never, count, order, before, within, first, last, until, betwe
 from __future__ import annotations
 
 import json
+from collections.abc import Collection
 from typing import Any
 
 from agenteval.core.types import Step
 from agenteval.errors import did_you_mean
-from agenteval.evaluation.matchers import MatchResult, combine, error, failed, match_all
+from agenteval.evaluation.matchers import MatchResult, combine, error, failed, match_all, verdict
 from agenteval.language.grammar import ALL_MATCHERS, EVENT_FIELDS, MATCHER_MODIFIERS, TRANSFORMS
 
 
@@ -55,5 +56,59 @@ def window(
     raise NotImplementedError
 
 
-def evaluate_event_check(kind: str, spec: dict[str, Any], trace: list[Step]) -> bool:
-    raise NotImplementedError
+EVENT_CHECKS_READY = ("happened", "never", "count")
+
+
+def evaluate_event_check(
+    kind: str, spec: Any, trace: list[Step], tools: Collection[str] | None = None
+) -> MatchResult:
+    """`happened`, `never` or `count` over a whole trace (design 6.10).
+
+    With the agent's test-side tool names in `tools`, a pattern naming a tool the
+    agent does not have is an error, so `never: tool: delete_file` cannot pass because
+    the tool is misspelt or missing (design 9.3).
+    """
+    if kind not in EVENT_CHECKS_READY:
+        return error(f"the event check {kind!r} is not available yet")
+    if kind == "count":
+        if not isinstance(spec, dict) or "of" not in spec:
+            return error("'count' needs the events it counts under 'of', and a number matcher")
+        pattern, rest = spec["of"], {k: v for k, v in spec.items() if k != "of"}
+        if not rest:
+            return error("'count' needs a number matcher beside 'of', such as at_most: 3")
+    else:
+        pattern, rest = spec, {}
+    unknown = _unknown_tool(pattern, tools)
+    if unknown is not None:
+        return error(f"{kind}: {unknown}, so it cannot be checked")
+    matched = []
+    for number, step in enumerate(trace, start=1):
+        result = matches_pattern(step, pattern)
+        if result.error:
+            return error(f"{kind}: {result.explanation}")
+        if result.passed:
+            matched.append(number)
+    n = len(matched)
+    if kind == "happened":
+        return verdict(
+            bool(matched),
+            f"happened: event {matched[0] if matched else 0} matches",
+            "happened: no event matches",
+        )
+    if kind == "never":
+        return verdict(
+            not matched,
+            "never: no event matches",
+            f"never: event {matched[0] if matched else 0} matches",
+        )
+    counted = match_all(n, rest)
+    return MatchResult(counted.passed, counted.value, f"count: {n} matching: {counted.explanation}")
+
+
+def _unknown_tool(pattern: Any, tools: Collection[str] | None) -> str | None:
+    if tools is None or not isinstance(pattern, dict):
+        return None
+    tool = pattern.get("tool")
+    if isinstance(tool, str) and tool not in tools:
+        return f"the agent has no tool {tool!r}"
+    return None

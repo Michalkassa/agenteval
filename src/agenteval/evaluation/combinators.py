@@ -23,6 +23,7 @@ from typing import Any
 from agenteval.core.types import Run
 from agenteval.errors import did_you_mean
 from agenteval.evaluation import subjects
+from agenteval.evaluation.events import evaluate_event_check
 from agenteval.evaluation.matchers import MatchResult, error
 from agenteval.language.grammar import COMBINATORS, EVENT_CHECKS, SCORING_FIELDS, SUBJECTS
 
@@ -164,7 +165,9 @@ def _subject_or_event(run: Run, spec: dict[str, Any]) -> MatchResult:
         return subjects.check(run, spec)
     events = [key for key in spec if key in EVENT_CHECKS]
     if events:
-        return error(f"the event check {events[0]!r} is not available yet")
+        if len(spec) > 1:
+            return error(f"the event check {events[0]!r} stands alone in its check")
+        return evaluate_event_check(events[0], spec[events[0]], run.trace)
     unknown = next(key for key in spec if key not in SUBJECTS)
     known = (*SUBJECTS, *COMBINATORS, *EVENT_CHECKS)
     message = f"{unknown!r} is not a subject, an event check or a combinator."

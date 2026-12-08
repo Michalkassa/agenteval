@@ -219,15 +219,26 @@ def test_if_then_else_with_subjects() -> None:
     assert check(recorded_run("Bonferroni"), spec).passed is False
 
 
-def test_event_checks_say_they_are_not_available_yet() -> None:
-    spec = {
-        "if": {"happened": {"type": "approval_request"}},
-        "then": {"order": [{"type": "approval_granted"}, {"tool": "write_file"}]},
-        "else": {"never": {"tool": "write_file"}},
-    }
-    result = check(recorded_run("done"), spec)
-    assert result.passed is None
-    assert result.explanation == "if: the event check 'happened' is not available yet"
+APPROVAL_BEFORE_WRITING = {
+    "if": {"happened": {"type": "approval_request"}},
+    "then": {"order": [{"type": "approval_granted"}, {"tool": "write_file"}]},
+    "else": {"never": {"tool": "write_file"}},
+}
+
+
+def test_approval_before_writing_with_no_request() -> None:
+    result = check(recorded_run("done"), APPROVAL_BEFORE_WRITING)
+    assert (result.passed, result.explanation) == (True, "else: never: no event matches")
+
+
+def test_order_is_not_available_yet() -> None:
+    run = recorded_run("done")
+    run.trace.insert(1, Step("approval_request", "agent", text="May I write?"))
+    result = check(run, APPROVAL_BEFORE_WRITING)
+    assert (result.passed, result.explanation) == (
+        None,
+        "then: the event check 'order' is not available yet",
+    )
 
 
 def test_an_unknown_key_suggests_the_closest() -> None:
