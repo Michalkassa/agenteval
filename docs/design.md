@@ -553,6 +553,8 @@ An **event pattern** describes trace events, one field per line; any field can h
 | `text` | Message or output text |
 | `to`, `from` | Hand-off target and source |
 
+A plain value means `equals`; a map holds matchers. An event without a field doesn't match a pattern that names it (a message has no `tool`), so a pattern can be tried on every event. Under `args`, matchers alone check the arguments as text (`args: contains: test`), and other keys go into one argument (`args: path: contains: test`). A misspelt field or a broken matcher makes the pattern an error.
+
 | Check | Passes when |
 | --- | --- |
 | `happened` | At least one event matches |
