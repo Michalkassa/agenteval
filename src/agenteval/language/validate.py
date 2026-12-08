@@ -7,20 +7,200 @@ passes means the check may be too loose).
 
 from __future__ import annotations
 
+from collections.abc import Iterable, Iterator
 from pathlib import Path
+from typing import Any
 
-from agenteval.errors import Problem, format_problems
+from agenteval.core.types import Test
+from agenteval.errors import LoadError, Location, Problem, did_you_mean, format_problems, suggest
+from agenteval.language.expander import definition_problems, flatten_group
+from agenteval.language.grammar import FILE_KINDS
+from agenteval.language.libraries import Word
+from agenteval.language.loader import (
+    LoadedFile,
+    Reference,
+    _shown,
+    load_reachable,
+    parse_text,
+    resolve,
+)
+from agenteval.language.schema import DefineFile, GroupSpec, WorkflowFile
 
-__all__ = ["check_tool_names", "format_problems", "run_examples", "validate"]
+__all__ = ["check_tool_names", "discover", "format_problems", "run_examples", "validate"]
+
+_EXTENSIONS = (".yaml", ".yml")
+# Folders never searched for files: tools' own folders, not the project's.
+_SKIPPED = frozenset({"node_modules", "venv", "env", "__pycache__", "site-packages"})
 
 
-def validate(paths: list[Path]) -> list[Problem]:
-    raise NotImplementedError
+def validate(paths: Iterable[Path] = (), project: Path | None = None) -> tuple[list[Problem], int]:
+    """Check every file named, found in the folders named, or reached from them.
+
+    With no paths, the whole project folder (default: the working folder) is
+    searched. Returns the problems, each once, and the number of files checked.
+    """
+    project = (project or Path.cwd()).resolve()
+    problems: list[Problem] = []
+    roots: list[Path] = []
+    for path in list(paths) or [project]:
+        if not path.exists():
+            location = Location(file=path, line=1, column=1, field="")
+            problems.append(Problem(location=location, message=f"{path} does not exist."))
+        elif path.is_dir():
+            roots += discover(path)
+        else:
+            roots.append(path)
+
+    loaded, found = load_reachable(roots, project)
+    problems += found
+
+    for file in loaded.values():
+        if isinstance(file.model, DefineFile):
+            for name, definition in file.model.define.items():
+                word = Word(name, definition, file.path, file.locate(("define", name)))
+                problems += definition_problems(word)
+
+    agents = _agents_by_suite(loaded, project)
+    for file in loaded.values():
+        if not isinstance(file.model, GroupSpec):
+            continue
+        tests, found = flatten_group(file, project, loaded)
+        problems += found
+        for test in tests:
+            for agent in _agents_for(test, file, agents, loaded, project):
+                problems += check_tool_names(test, agent, project)
+
+    return list(dict.fromkeys(problems)), len(loaded)
 
 
-def check_tool_names(tests_root: Path, agent_file: Path) -> list[Problem]:
-    raise NotImplementedError
+def discover(folder: Path) -> list[Path]:
+    """Every agenteval file in a folder and the folders below it, in path order.
+
+    Hidden folders and tools' folders (`node_modules`, virtual environments) are
+    skipped. A YAML file whose first key is not a kind of file, nor close to one
+    (`grup:` is close to `group:`), belongs to another tool and is left out.
+    """
+    return sorted(p for p in _yaml_files(folder) if _ours(p))
+
+
+def _yaml_files(folder: Path) -> Iterator[Path]:
+    for path in folder.iterdir():
+        if path.name.startswith("."):
+            continue
+        if path.is_dir():
+            if path.name not in _SKIPPED and not (path / "pyvenv.cfg").exists():
+                yield from _yaml_files(path)
+        elif path.suffix in _EXTENSIONS:
+            yield path
+
+
+def _ours(path: Path) -> bool:
+    try:
+        raw = parse_text(path.read_text(encoding="utf-8"), path)
+    except (LoadError, OSError, UnicodeDecodeError):
+        return True  # broken: report it rather than guess
+    if not isinstance(raw, dict) or not raw:
+        return True
+    first = str(next(iter(raw)))
+    return first in FILE_KINDS or suggest(first, FILE_KINDS) is not None
+
+
+def check_tool_names(test: Test, agent: LoadedFile, project: Path) -> list[Problem]:
+    """A problem for every tool a test's checks name that the agent file does not map.
+
+    Tools are named by `tool:` in event patterns (as plain text, or under `equals`,
+    `one_of` or `in`) and by `name:` under `tools` → `where`. Each problem points at
+    the named check that uses the tool.
+    """
+    known = agent.model.tools if hasattr(agent.model, "tools") else {}
+    problems: list[Problem] = []
+    for check_name, check in test.checks.items():
+        location = test.sources.get(check_name)
+        if location is None:
+            continue
+        for tool in dict.fromkeys(_tool_names(check)):
+            if tool in known:
+                continue
+            problems.append(
+                Problem(
+                    location=location,
+                    message=f"tool {tool!r} is not in {_shown(agent.path, project)} tools. "
+                    "A missing tool would make this check an error.",
+                    hint=did_you_mean(tool, known),
+                )
+            )
+    return problems
+
+
+def _tool_names(node: Any, under_tools: bool = False) -> Iterator[str]:
+    if isinstance(node, list):
+        for item in node:
+            yield from _tool_names(item, under_tools)
+        return
+    if not isinstance(node, dict):
+        return
+    for key, value in node.items():
+        if key == "tool" or (under_tools and key == "name"):
+            yield from _named(value)
+        elif key == "tools":
+            yield from _tool_names(value, True)
+        else:
+            yield from _tool_names(value, under_tools and key == "where")
+
+
+def _named(value: Any) -> Iterator[str]:
+    """Tool names in a field's value: plain text, or under equals, one_of or in."""
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, dict):
+        for key in ("equals", "one_of", "in"):
+            inner = value.get(key)
+            if isinstance(inner, str):
+                yield inner
+            elif isinstance(inner, list):
+                yield from (item for item in inner if isinstance(item, str))
+
+
+def _agents_by_suite(loaded: dict[Path, LoadedFile], project: Path) -> dict[Path, list[Path]]:
+    """For each suite a workflow runs, the agent and control agent files it runs with."""
+    found: dict[Path, list[Path]] = {}
+    for file in loaded.values():
+        model = file.model
+        if not isinstance(model, WorkflowFile):
+            continue
+        suite = _target(model.run, "group", file, project)
+        if suite is None:
+            continue
+        for name in (model.agent, *model.controls):
+            agent = _target(name, "agent", file, project)
+            if agent is not None and agent not in found.setdefault(suite, []):
+                found[suite].append(agent)
+    return found
+
+
+def _agents_for(
+    test: Test,
+    suite: LoadedFile,
+    agents: dict[Path, list[Path]],
+    loaded: dict[Path, LoadedFile],
+    project: Path,
+) -> list[LoadedFile]:
+    if test.agent:
+        paths = [p for p in [_target(test.agent, "agent", suite, project)] if p is not None]
+    else:
+        paths = agents.get(suite.path.resolve(), [])
+    files = [loaded.get(p) for p in paths]
+    return [f for f in files if f is not None and f.kind == "agent"]
+
+
+def _target(name: str | None, kind: str, owner: LoadedFile, project: Path) -> Path | None:
+    if not name:
+        return None
+    where = Location(file=owner.path, line=1, column=1, field="")
+    path, _ = resolve(Reference(where, kind, name, kind), project)
+    return path.resolve() if path is not None else None
 
 
 def run_examples(define_file: Path) -> list[Problem]:
+    """Run each definition's `pass` and `fail` traces as self-tests (#17)."""
     raise NotImplementedError

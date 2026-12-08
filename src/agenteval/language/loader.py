@@ -352,9 +352,10 @@ def resolve(reference: Reference, project: Path) -> tuple[Path | None, Problem |
 
 
 def load_reachable(
-    root: Path, project: Path | None = None
+    root: Path | Iterable[Path], project: Path | None = None
 ) -> tuple[dict[Path, LoadedFile], list[Problem]]:
-    """Load `root` and every file it reaches through use, agent, user, run and controls.
+    """Load `root` (one file or several) and every file it reaches through use, agent,
+    user, run and controls.
 
     Paths in references are read from `project` (default: the working folder).
     Each file is loaded once, however often it is reached, so cycles end. Problems
@@ -365,7 +366,8 @@ def load_reachable(
     loaded: dict[Path, LoadedFile] = {}
     problems: list[Problem] = []
     seen: set[Path] = set()
-    queue: list[tuple[Path, Reference | None]] = [(root.resolve(), None)]
+    roots = [root] if isinstance(root, Path) else list(root)
+    queue: list[tuple[Path, Reference | None]] = [(r.resolve(), None) for r in roots]
     while queue:
         path, reference = queue.pop(0)
         if path in seen:
