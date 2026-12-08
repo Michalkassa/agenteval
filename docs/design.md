@@ -758,6 +758,8 @@ limits:
 
 An `llm` user must have a `persona`; a `scripted` user has `replies` and no `persona`.
 
+A scripted user opens with the test's input message. After each turn of the agent, it sends the first reply whose `when` matches the agent's latest event. When no reply matches, or the user has spoken `max_turns` times, the run ends. Answering an `approval_request` with `approve` or `refuse` also records an `approval_granted` or `approval_refused` event.
+
 ### 6.15 Workflow files and metrics
 
 | Keyword | Does |
