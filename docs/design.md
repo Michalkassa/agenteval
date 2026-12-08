@@ -483,6 +483,17 @@ expect:
         tool: write_file
 ```
 
+A combinator stands alone in its check, apart from scoring fields beside it (`severity`, `weight`, `partial`, …). `at_least`, `at_most` and `exactly` take a whole number, with the checks they count under `of`. `if` takes `then`, and `else` if needed; with no `else`, a condition that doesn't hold leaves nothing to check, so it passes. Combinators nest.
+
+An error is never turned into a pass or a fail. It drops out only when the result is decided without it:
+- `any` with one check passing passes, whatever the others are.
+- `all` with one check failing fails.
+- `all` with an error and no fail is an error.
+- `at_least: 2` with one pass, one error and one fail is an error, since the error could have been the second pass.
+- `not` leaves an error an error, and so does an `if` whose condition can't be decided.
+
+`partial: true` beside a combinator scores it as the share of its checks that pass instead of 1 or 0. Whether it passed doesn't change.
+
 ### 6.10 Events, order and timing
 
 An **event pattern** describes trace events, one field per line; any field can hold a matcher.
