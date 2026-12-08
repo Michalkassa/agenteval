@@ -91,10 +91,11 @@ def match_all(actual: Any, spec: Any) -> MatchResult:
         else:
             inner = match_all(_field(actual, key), expected)
             results.append(MatchResult(inner.passed, inner.value, f"{key}: {inner.explanation}"))
-    return _all(results)
+    return combine(results)
 
 
-def _all(results: list[MatchResult]) -> MatchResult:
+def combine(results: list[MatchResult]) -> MatchResult:
+    """One result for several: any error makes an error, otherwise any fail a fail."""
     if not results:
         return passed("nothing to check")
     explanation = "; ".join(r.explanation for r in results)
