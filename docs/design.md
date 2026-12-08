@@ -530,6 +530,14 @@ How a word is expanded:
 - `$name` in a test or group check, outside any body, is an error.
 - A check holds one thing to look at: a word beside a subject or another word is an error.
 
+Where each kind of word goes:
+
+- A **check** word stands where a check does: under `expect`, in combinators, and as the `check` of an event check.
+- A **matcher** word goes under a subject, beside other matchers: `plan: valid_step: true`. Its body's matchers join the ones beside it; setting one that is already there is an error. A matcher may use itself, as `valid_step` does through `each`. Each use goes one level deeper, and after 32 levels the rest is left out, so data nested deeper is not checked. A body that uses itself twice would double at every level, so one check may hold at most 10,000 uses of words.
+- A **subject** word stands where a subject does. Its body is a path, one key per level with the last part as its value (`files: report.md`), and what is written under the word goes at the end of that path. Its arguments, if it has params, sit beside the matchers under it. With no params it can also be the value of `found_in`, `gap_to` or `ratio_to`: `found_in: report: true`.
+- An **event** word goes in an event pattern, beside event fields: `never: dangerous: true`. Its body's fields join the ones beside it.
+- A word used in the wrong place is an error that says where it goes.
+
 ```yaml
 define:
   dropped:
