@@ -1,10 +1,34 @@
-"""End-to-end pipeline behind `agenteval run` (design 4.2 steps 1-8)."""
+"""End-to-end pipeline behind `agenteval run` (design 4.2).
+
+load and validate → expand → plan → for each run: set up, run, evaluate, save.
+Smoke runs go first; if any of them does not pass, nothing else runs. Human review,
+metrics and `require` come later; until then the exit code is 0 when every run
+passed and 1 otherwise.
+"""
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+
+from agenteval.core.types import Test
+from agenteval.errors import Problem, format_problems
+from agenteval.evaluation.evaluator import Evaluator
+from agenteval.language.loader import LoadedFile, Reference, load_file, load_reachable, resolve
+from agenteval.language.project import project_file
+from agenteval.language.schema import WorkflowFile
+from agenteval.language.schema.agent import AgentFile
+from agenteval.language.schema.user import UserFile
+from agenteval.planning.planner import Plan, PlanError, PlannedRun, build_plan
+from agenteval.plugins.registry import PluginError
+from agenteval.running.runner import run_id, run_one
+from agenteval.running.setup import RunSetupError, agent_for, build_parts, user_for
+from agenteval.traces.store import ResultsStore
+
+Echo = Callable[[str], None]
+SHOWN = {True: "pass ", False: "fail ", None: "error"}
 
 
 @dataclass
@@ -14,10 +38,128 @@ class RunOptions:
     tags: list[str] | None = None
     vary: dict[str, Any] | None = None
     repeats: int | None = None
-    results_dir: Path = Path("results")
+    results_dir: Path | None = None  # default: the project's results folder
 
 
-def run_workflow(path: Path, options: RunOptions) -> int:
-    """load+validate -> expand -> plan -> run -> evaluate -> sample review
-    -> metrics -> require. Returns the exit code (0 all rules pass, 1 otherwise)."""
-    raise NotImplementedError
+class PipelineError(Exception):
+    """The workflow cannot be planned; the message says why. `err`: print to stderr."""
+
+    def __init__(self, message: str, err: bool = False):
+        super().__init__(message)
+        self.err = err
+
+
+@dataclass
+class Loaded:
+    root: LoadedFile
+    workflow: WorkflowFile
+    files: dict[Path, LoadedFile]
+    plan: Plan
+
+
+def load_plan(path: Path, project: Path, options: RunOptions, command: str = "run") -> Loaded:
+    """Every file the workflow reaches, checked, and its plan."""
+    from agenteval.language.expander import flatten_group
+
+    files, problems = load_reachable(path, project)
+    root = files.get(path.resolve())
+    if root is not None and not isinstance(root.model, WorkflowFile):
+        raise PipelineError(
+            f"{path} is a {root.kind} file; {command} needs a workflow file.", err=True
+        )
+    found: list[Problem] = []
+    tests: list[Test] = []
+    if root is not None and isinstance(root.model, WorkflowFile):
+        reference = Reference(root.locate(("run",)), "run", root.model.run, "group")
+        suite_path, _ = resolve(reference, project)
+        suite = files.get(suite_path.resolve()) if suite_path else None
+        if suite is not None and suite.kind == "group":
+            tests, found = flatten_group(suite, project, files)
+    problems = list(dict.fromkeys([*problems, *found]))
+    if problems or root is None or not isinstance(root.model, WorkflowFile):
+        raise PipelineError(format_problems(problems))
+    workflow = root.model
+    if options.repeats is not None:
+        workflow = workflow.model_copy(update={"repeats": options.repeats})
+    try:
+        plan = build_plan(
+            workflow,
+            tests,
+            held_out=options.held_out,
+            only_tests=options.tests,
+            tags=options.tags,
+            vary_overrides=options.vary or {},
+        )
+    except PlanError as e:
+        raise PipelineError(str(e), err=True) from None
+    return Loaded(root, workflow, files, plan)
+
+
+def run_workflow(path: Path, options: RunOptions, echo: Echo = print) -> int:
+    project = Path.cwd().resolve()
+    try:
+        loaded = load_plan(path, project, options)
+    except PipelineError as e:
+        echo(str(e))
+        return 1
+    store = ResultsStore.create(options.results_dir, loaded.workflow.workflow)
+    agent_root = (project / project_file(project).agent_root).resolve()
+    outcomes: list[bool | None] = []
+    for prefix, runs in (("smoke/", loaded.plan.smoke), ("", loaded.plan.runs)):
+        for planned in runs:
+            outcomes.append(_one(planned, prefix, loaded, project, agent_root, store, echo))
+        if prefix and not all(o is True for o in outcomes):
+            echo("A smoke run did not pass, so the other runs were not started.")
+            return 1
+    counts = [outcomes.count(o) for o in (True, False, None)]
+    echo(
+        f"{len(outcomes)} run{'' if len(outcomes) == 1 else 's'}: {counts[0]} passed, {counts[1]} failed, {counts[2]} errors."
+    )
+    echo(f"Results in {store.root}")
+    return 0 if counts[0] == len(outcomes) else 1
+
+
+def _one(
+    planned: PlannedRun,
+    prefix: str,
+    loaded: Loaded,
+    project: Path,
+    agent_root: Path,
+    store: ResultsStore,
+    echo: Echo,
+) -> bool | None:
+    name = prefix + run_id(planned)
+    try:
+        agent = _file(loaded, "agent", agent_for(planned, loaded.workflow), project, AgentFile)
+        user_ref = user_for(planned, loaded.workflow)
+        user = _file(loaded, "user", user_ref, project, UserFile) if user_ref else None
+        parts = build_parts(planned, agent, user, project)
+    except (RunSetupError, PluginError) as e:
+        echo(f"error  {name}  {e}")
+        return None
+    run = run_one(planned, parts.env, parts.adapter, parts.user, parts.config, agent_root)
+    run.id = name
+    evaluator = Evaluator()
+    run.scores = evaluator.evaluate_run(run)
+    store.save_run(run)
+    passed = evaluator.run_passed(run.scores, run.test.checks)
+    good = sum(1 for s in run.scores if s.passed)
+    not_passed = [s.check for s in run.scores if s.passed is not True]
+    detail = f"{good}/{len(run.scores)} checks" + (
+        f": {', '.join(not_passed)}" if not_passed else ""
+    )
+    echo(f"{SHOWN[passed]}  {name}  {detail}")
+    return passed
+
+
+def _file(loaded: Loaded, keyword: str, target: str, project: Path, kind: type) -> Any:
+    reference = Reference(loaded.root.locate((keyword,)), keyword, target, keyword)
+    path, problem = resolve(reference, project)
+    if path is None:
+        raise RunSetupError(
+            problem.message if problem else f"cannot find the {keyword} file {target!r}"
+        )
+    found = loaded.files.get(path.resolve()) or load_file(path)
+    if not isinstance(found.model, kind):
+        raise RunSetupError(f"{target} is not {keyword} file")
+    return found.model

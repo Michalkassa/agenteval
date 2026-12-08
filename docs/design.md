@@ -1182,6 +1182,8 @@ require:
 
 Every command finds the project folder the same way: `--project`, or the nearest `agenteval.yaml` from the folder it runs in upward (or in `eval/` below it), or, when run as `python eval/agenteval`, the folder holding that copy (4.3). Results go to the project's `results` folder.
 
+`agenteval run` prints one line per run (`pass   smoke/answers#0  1/1 checks`, or `fail …: names-the-leak` naming the checks that did not pass), then the totals and the results folder. Smoke runs go first, with ids starting `smoke/`; if one does not pass, nothing else runs. Until `require` exists, the exit code is 0 when every run passed and 1 otherwise.
+
 `agenteval plan` checks every file the workflow reaches and shows the problems instead if there are any. Otherwise it prints the totals (runs per test, setting and repeat, control runs, smoke runs, held-out tests left out, expected review load) and a table of runs per test, per setting and per control agent. `--vary` values are read as YAML, so `0.7` is a number and `q8` is text.
 
 `agenteval explain` knows the words of `std` and of every library in the project folder. For a word it prints where it is defined, its description and params, then its expansion down to built-in grammar, with each param left as `$name`; a subject word shows `...` where the matchers go. Given a test's id (`statistics-review/leakage/leaky-feature`) it prints that test's checks, fully expanded. A built-in keyword gets one line saying what it is, and anything else gets the closest word or test id.
