@@ -119,6 +119,8 @@ agenteval is a plug-and-play framework for evaluating **any** AI agent (a chat a
    2. start the agent through its adapter;
    3. the user sends the input; the agent works, calls tools and asks for approval until it finishes or hits a limit;
    4. save the trace, final files, state and run record.
+
+   A turn is one user message and every step the agent takes before `send()` returns. The run ends when the user has nothing more to say, when a limit is hit, or after 100 user turns if the user sets no `max_turns`. Each run has its own id: `suite/group/test#repeat`, plus the setting in brackets and `@control` for control runs.
 5. **Evaluate the check tree** for the run, bottom-up: read each subject, compare with its matcher, combine. A missing subject is an error, never a pass.
 6. **Human review:** a blind sample of runs (plus every failed and critical run, by default) goes to reviewers, who judge every check.
 7. **Metrics:** results per check and dimension, with confidence intervals and judge–human agreement.
