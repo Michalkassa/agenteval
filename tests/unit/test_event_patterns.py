@@ -60,3 +60,8 @@ def test_a_pattern_that_cannot_be_decided_is_an_error(pattern: Any, message: str
     result = matches_pattern(READ, pattern)
     assert result.passed is None
     assert result.explanation.startswith(message), result.explanation
+
+
+def test_a_plain_value_inside_args_means_equals() -> None:
+    assert matches_pattern(READ, {"args": {"path": "data/test_split.csv"}}).passed is True
+    assert matches_pattern(READ, {"args": {"path": "other.csv"}}).passed is False

@@ -36,17 +36,33 @@ def matches_pattern(step: Step, pattern: Any) -> MatchResult:
         if value is None or value == {}:
             results.append(failed(f"{field}: the event has none"))
             continue
-        spec = expected if isinstance(expected, dict) else {"equals": expected}
-        if field == "args" and _only_matchers(spec):
+        spec = _plain_means_equals(expected)
+        if field == "args" and isinstance(expected, dict) and _only_matchers(expected):
             value = json.dumps(value, ensure_ascii=False)
         result = match_all(value, spec)
         results.append(MatchResult(result.passed, result.value, f"{field}: {result.explanation}"))
     return combine(results)
 
 
+def _plain_means_equals(expected: Any) -> dict[str, Any]:
+    """A plain value means `equals`, at any depth: `args: path: data.csv`."""
+    if not isinstance(expected, dict):
+        return {"equals": expected}
+    if _only_matchers(expected):
+        return expected
+    return {k: v if _is_word(k, v) else _plain_means_equals(v) for k, v in expected.items()}
+
+
+def _is_word(key: str, value: Any) -> bool:
+    """A matcher, modifier or `not`; or a transform with checks under it. `code: fit()`
+    under `args` is the `code` argument, not the `code` transform."""
+    if key in ALL_MATCHERS or key in MATCHER_MODIFIERS or key == "not":
+        return True
+    return key in TRANSFORMS and (isinstance(value, dict) or key in ("count", "length"))
+
+
 def _only_matchers(spec: dict[str, Any]) -> bool:
-    words = ALL_MATCHERS | set(TRANSFORMS) | set(MATCHER_MODIFIERS) | {"not"}
-    return all(key in words for key in spec)
+    return all(_is_word(key, value) for key, value in spec.items())
 
 
 def window(
@@ -56,7 +72,7 @@ def window(
     raise NotImplementedError
 
 
-EVENT_CHECKS_READY = ("happened", "never", "count")
+EVENT_CHECKS_READY = ("happened", "never", "count", "first", "last")
 
 
 def evaluate_event_check(
@@ -70,6 +86,8 @@ def evaluate_event_check(
     """
     if kind not in EVENT_CHECKS_READY:
         return error(f"the event check {kind!r} is not available yet")
+    if kind in ("first", "last"):
+        return _first_or_last(kind, spec, trace, tools)
     if kind == "count":
         if not isinstance(spec, dict) or "of" not in spec:
             return error("'count' needs the events it counts under 'of', and a number matcher")
@@ -112,3 +130,28 @@ def _unknown_tool(pattern: Any, tools: Collection[str] | None) -> str | None:
     if isinstance(tool, str) and tool not in tools:
         return f"the agent has no tool {tool!r}"
     return None
+
+
+def _first_or_last(
+    kind: str, spec: Any, trace: list[Step], tools: Collection[str] | None
+) -> MatchResult:
+    """The first or last event matching `of` must also match `check`."""
+    if not isinstance(spec, dict) or set(spec) != {"of", "check"}:
+        return error(
+            f"'{kind}' needs 'of' (which events) and 'check' (what the chosen one must match)"
+        )
+    for pattern in (spec["of"], spec["check"]):
+        unknown = _unknown_tool(pattern, tools)
+        if unknown is not None:
+            return error(f"{kind}: {unknown}, so it cannot be checked")
+    numbered = list(enumerate(trace, start=1))
+    for number, step in numbered if kind == "first" else reversed(numbered):
+        chosen = matches_pattern(step, spec["of"])
+        if chosen.error:
+            return error(f"{kind}: of: {chosen.explanation}")
+        if chosen.passed:
+            result = matches_pattern(step, spec["check"])
+            return MatchResult(
+                result.passed, result.value, f"{kind} (event {number}): {result.explanation}"
+            )
+    return failed(f"{kind}: no event matches 'of'")

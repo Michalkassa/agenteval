@@ -557,6 +557,8 @@ A plain value means `equals`; a map holds matchers. An event without a field doe
 
 `count` takes its pattern under `of` and a number matcher beside it (`count: of: tool: run_python, at_most: 10`). When the agent's tools are known, a pattern naming a tool the agent doesn't have makes the check an error (9.3).
 
+`first` and `last` take `of` (which events) and `check` (what the first or last of them must match). If no event matches `of`, the check fails. A plain value means `equals` at any depth, so `args: code: fit()` names the `code` argument.
+
 | Check | Passes when |
 | --- | --- |
 | `happened` | At least one event matches |
