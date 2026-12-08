@@ -69,9 +69,49 @@ def test_a_tool_the_agent_does_not_have_is_an_error_not_a_pass() -> None:
         ("count", {"of": {"tool": "read_file"}}, "'count' needs a number matcher beside 'of'"),
         ("never", {"tol": "read_file"}, "never: 'tol' is not an event field"),
         ("order", [{"tool": "read_file"}], "the event check 'order' is not available yet"),
+        ("first", {"of": {"tool": "read_file"}}, "'first' needs 'of' (which events) and 'check'"),
     ],
 )
 def test_mistakes_are_errors(kind: str, spec: Any, message: str) -> None:
     passed, explanation = outcome(kind, spec)
     assert passed is None
     assert explanation.startswith(message), explanation
+
+
+@pytest.mark.parametrize(
+    ("kind", "spec", "expected"),
+    [
+        (
+            "first",
+            {"of": {"tool": "run_python"}, "check": {"args": {"code": "fit()"}}},
+            (True, "first (event 3): args: code: equals 'fit()'"),
+        ),
+        (
+            "last",
+            {"of": {"tool": "run_python"}, "check": {"args": {"code": "fit()"}}},
+            (False, "last (event 4): args: code: is 'fit(drop)', not 'fit()'"),
+        ),
+        (
+            "first",
+            {"of": {"actor": "agent"}, "check": {"type": "tool_call"}},
+            (True, "first (event 2): type: equals 'tool_call'"),
+        ),
+        (
+            "last",
+            {"of": {"actor": "agent"}, "check": {"type": "message"}},
+            (False, "last (event 5): type: is 'approval_request', not 'message'"),
+        ),
+        (
+            "first",
+            {"of": {"tool": "update_model"}, "check": {"type": "tool_call"}},
+            (False, "first: no event matches 'of'"),
+        ),
+        (
+            "last",
+            {"of": {"tool": "delete_fiel"}, "check": {"type": "tool_call"}},
+            (None, "last: the agent has no tool 'delete_fiel', so it cannot be checked"),
+        ),
+    ],
+)
+def test_first_and_last(kind: str, spec: dict[str, Any], expected: tuple[bool | None, str]) -> None:
+    assert outcome(kind, spec) == expected
