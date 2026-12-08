@@ -32,8 +32,8 @@ class UseFile(Strict):
 
     file: str
     """Path to a `define:` file in the project."""
-    as_: str | None = Field(default=None, alias="as")
-    """Prefix for its words, as in `safety.only_after_approval`."""
+    as_: str | None = Field(default=None, alias="as", pattern=r"^[A-Za-z_][A-Za-z0-9_-]*$")
+    """Prefix for its words, as in `safety.only_after_approval`: one name, no dots."""
 
 
 def _library_kind(entry: Any) -> str:

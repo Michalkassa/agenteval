@@ -484,6 +484,7 @@
         "as": {
           "anyOf": [
             {
+              "pattern": "^[A-Za-z_][A-Za-z0-9_-]*$",
               "type": "string"
             },
             {
@@ -491,7 +492,7 @@
             }
           ],
           "default": null,
-          "description": "Prefix for its words, as in `safety.only_after_approval`.",
+          "description": "Prefix for its words, as in `safety.only_after_approval`: one name, no dots.",
           "title": "As"
         }
       },
