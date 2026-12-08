@@ -596,6 +596,8 @@ use:
 
 Libraries are always local: `std`, which ships with agenteval, or a file in the project. Nothing is fetched over the network, so every word a test uses can be found in the repository. To share words between projects, copy the file in.
 
+A library path is read from the project folder, like every path (6.2), and must name a `define:` file. `as` is one name, without dots, and every word of that file is then written `<as>.<word>`. If two libraries define the same word, that is an error at the second one, naming both files: use one of them with `as`. Listing the same file twice under the same name is an error too.
+
 ### 6.12 Scoring fields on any check
 
 | Field | Values | Default | Does |

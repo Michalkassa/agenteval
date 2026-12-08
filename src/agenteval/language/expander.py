@@ -13,23 +13,8 @@ from pydantic import BaseModel
 
 from agenteval.core.types import Test
 from agenteval.language.grammar import MAX_EXPANSION_DEPTH
-from agenteval.language.schema.define import Definition
+from agenteval.language.libraries import Vocabulary
 from agenteval.language.schema.group import GroupBody, GroupSpec, TestSpec
-
-
-class Vocabulary:
-    """All words visible in a scope, keyed by name (with `as:` prefixes applied)."""
-
-    def __init__(self, words: dict[str, Definition] | None = None):
-        self.words: dict[str, Definition] = dict(words or {})
-
-    def lookup(self, name: str) -> Definition | None:
-        return self.words.get(name)
-
-    def suggest(self, name: str) -> str | None:
-        """Closest known word, for 'Did you mean ...?' messages."""
-        raise NotImplementedError
-
 
 # Settings a group passes to everything inside it (6.6), in the order they are shown.
 FLOWING = ("use", "agent", "user", "input", "expect", "review", "replace_tools")

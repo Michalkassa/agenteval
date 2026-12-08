@@ -21,6 +21,7 @@ from agenteval.language.positions import NodePath, locate
 _FORMAT_HINTS = {
     "entry": "Write it as python:module:Class, for example python:my_agent.adapter:Adapter.",
     "deadline": "Write a duration such as 30m, 48h or 7d.",
+    "as": "Write one name without dots or spaces, such as safety.",
 }
 
 
