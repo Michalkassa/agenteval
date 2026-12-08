@@ -64,6 +64,8 @@ class Score:
 class Test:
     """A fully expanded test: input plus a check tree of built-in grammar only."""
 
+    __test__ = False  # not a pytest class
+
     id: str  # full path, e.g. "meta-statistician-basic/leakage/spots-leak"
     message: str | None
     files: list[Path]

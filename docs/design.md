@@ -299,7 +299,7 @@ A group holds tests and other groups. Anything set on a group flows down to ever
 | `replace_tools` | Yes | Fake tools for everything inside |
 | `tests` | – | Named tests and groups |
 
-A check is replaced whole: a test's `finishes:` check takes the place of the group's `finishes:`, and nothing from inside the group's check is kept. `use` is a list, so an inner `use` replaces the outer one: list every library the inner tests need. A group's `description` describes the group and does not flow. Each test is known by the names from the top group down, joined by `/`: `statistics-review/leakage/leaky-feature`. Words are expanded after the settings have flowed down.
+A check is replaced whole: a test's `finishes:` check takes the place of the group's `finishes:`, and nothing from inside the group's check is kept. `use` is a list, so an inner `use` replaces the outer one: list every library the inner tests need. A group's `description` describes the group and does not flow. Each test is known by the names from the top group down, joined by `/`: `statistics-review/leakage/leaky-feature`. The words in a check are those of the libraries in use where the check is written, so a group's check means the same in every test inside it, even one whose group lists other libraries.
 
 ```yaml
 group: statistics-review
@@ -518,6 +518,17 @@ expect:
 | `examples` | `pass:` and `fail:` lists of recorded runs | Run as self-tests by `agenteval validate` |
 
 A word is used by writing its name with its arguments underneath; a word with no parameters takes `true`. Words can be built from other words (layers), take checks or events as arguments, and matchers can apply themselves to nested fields (recursion, stopped at 32 levels). `agenteval explain <word>` shows the full expansion.
+
+How a word is expanded:
+
+- Its use is replaced by its `body`, with each `$name` replaced by the argument given. A value that is `$name` alone becomes the argument as given (a check, an event, a list); `$name` inside longer text becomes the argument written as text, so only `text` and `number` params can go there.
+- Arguments must match the params: none missing, none extra, each of its type. A word with no params takes `true`. Mistakes are reported where the word is used.
+- A word's `dimension` and `severity` are defaults for the check using it; scoring fields written beside the word win.
+- Words inside the body are expanded the same way. Inside a body, the body's own library is searched first, so a library used with `as` names its own words without the prefix.
+- A word that ends up using itself is an error, with the chain: `'a' uses itself: 'a' → 'b' → 'a'`. Words nest at most 32 deep.
+- A problem found inside a body is reported at the outermost use in the test, naming the words it was found in. A problem with the definition itself, such as a `$name` that is not a param, is reported at the definition.
+- `$name` in a test or group check, outside any body, is an error.
+- A check holds one thing to look at: a word beside a subject or another word is an error.
 
 ```yaml
 define:
