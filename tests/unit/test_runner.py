@@ -13,6 +13,7 @@ from agenteval.language.schema.user import UserFile
 from agenteval.planning.planner import PlannedRun
 from agenteval.running import runner
 from agenteval.running.runner import converse, run_id, run_one
+from agenteval.traces.store import ResultsStore
 from agenteval.users.scripted import ScriptedUser
 
 TEST = Test(
@@ -101,3 +102,46 @@ def test_every_planned_run_has_its_own_id() -> None:
     assert run_id(PlannedRun(TEST, {"agent.config.model": "q8"}, 0, 0, control="agents/base")) == (
         "basic/leakage/spots-leak#0[agent.config.model=q8]@control"
     )
+
+
+class Crashes(ModelAgent):
+    def respond(self, message: str) -> Iterator[Step]:
+        if self.asked:
+            raise ConnectionError("the agent's server went away")
+        yield from super().respond(message)
+
+
+def test_a_crashed_run_is_saved_not_lost(tmp_path: Path) -> None:
+    (tmp_path / "customers.csv").write_text("id,churned\n")
+    env = TempDirEnvironment(tmp_path)
+    store = ResultsStore.create(tmp_path / "results", "quick")
+    planned = PlannedRun(test=TEST, setting={}, repeat=0, seed=7)
+    run = run_one(planned, env, Crashes(), modeller(), {}, tmp_path, store)
+    assert [s.type for s in run.trace] == [
+        "message",
+        "approval_request",
+        "message",
+        "approval_granted",
+        "error",
+    ]
+    assert run.trace[-1].text == "the run crashed: ConnectionError: the agent's server went away"
+    assert run.files == {"customers.csv": b"id,churned\n"}
+    [saved] = store.load_runs()
+    assert saved == run
+    assert env.workdir is None  # cleaned up
+
+
+def test_a_test_whose_files_are_missing_is_saved_as_an_error(tmp_path: Path) -> None:
+    store = ResultsStore.create(tmp_path / "results", "quick")
+    run = run_one(
+        PlannedRun(TEST, {}, 0, 7),
+        TempDirEnvironment(tmp_path),
+        ModelAgent(),
+        modeller(),
+        {},
+        tmp_path,
+        store,
+    )
+    assert [s.type for s in run.trace] == ["error"]
+    assert "input file customers.csv does not exist" in (run.trace[0].text or "")
+    assert [r.id for r in store.load_runs()] == ["basic/leakage/spots-leak#0"]

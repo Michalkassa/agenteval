@@ -2,8 +2,8 @@
 
 `run_one` does one run: reset the environment, start the agent, let the user and the
 agent take turns until the user is done or a limit is hit, then collect the trace,
-files, state and run record. Saving the run and surviving a crash come next (#130);
-running many runs at once comes with `run_plan`.
+files, state and run record, and save the run, even after a crash. Running many runs
+at once comes with `run_plan`.
 """
 
 from __future__ import annotations
@@ -30,9 +30,12 @@ def run_id(planned: PlannedRun) -> str:
     return name + ("@control" if planned.control else "")
 
 
-def converse(test: Test, adapter: AgentAdapter, user: UserSimulator) -> list[Step]:
-    """Turns until the user has nothing more to say, or the adapter hit a limit."""
-    trace: list[Step] = []
+def converse(
+    test: Test, adapter: AgentAdapter, user: UserSimulator, trace: list[Step] | None = None
+) -> list[Step]:
+    """Turns until the user has nothing more to say, or the adapter hit a limit. Steps
+    go into `trace` as they happen, so a crash keeps everything before it."""
+    trace = [] if trace is None else trace
     for _ in range(MAX_TURNS):
         message = user.next_message(test, trace)
         if message is None:
@@ -54,17 +57,29 @@ def run_one(
     user: UserSimulator,
     config: dict[str, Any],
     agent_root: Path,
+    store: ResultsStore | None = None,
 ) -> Run:
-    """One run of `planned.test`. `config` is the agent's config with the setting applied."""
-    env.reset(planned.test)
-    initial: dict[str, bytes] = dict(getattr(env, "initial_files", {}))
-    adapter.start(env, config)
+    """One run of `planned.test`. `config` is the agent's config with the setting applied.
+
+    A crash in the agent, its adapter or the user ends the run with an `error` event,
+    and the run is still collected and saved to `store`, so it is evaluated, not lost.
+    The environment is cleaned up afterwards either way.
+    """
+    trace: list[Step] = []
+    initial: dict[str, bytes] = {}
+    was_reset = False
     try:
-        trace = converse(planned.test, adapter, user)
-    finally:
-        adapter.stop()
-    read_files = getattr(env, "read_files", None)
-    return Run(
+        env.reset(planned.test)
+        was_reset = True
+        initial = dict(getattr(env, "initial_files", {}))
+        adapter.start(env, config)
+        try:
+            converse(planned.test, adapter, user, trace)
+        finally:
+            adapter.stop()
+    except Exception as e:  # noqa: BLE001 - any crash is recorded, never lost
+        trace.append(Step("error", "agent", text=f"the run crashed: {type(e).__name__}: {e}"))
+    run = Run(
         id=run_id(planned),
         test=planned.test,
         setting=planned.setting,
@@ -72,10 +87,24 @@ def run_one(
         is_control=planned.control is not None,
         record=make_record(agent_root, config, adapter, planned.seed),
         trace=trace,
-        files=read_files() if read_files is not None else {},
         initial_files=initial,
-        state=env.snapshot(),
     )
+    try:
+        if was_reset:
+            read_files = getattr(env, "read_files", None)
+            run.files = read_files() if read_files is not None else {}
+            run.state = env.snapshot()
+    except Exception as e:  # noqa: BLE001
+        run.trace.append(
+            Step("error", "agent", text=f"the end state could not be read: {type(e).__name__}: {e}")
+        )
+    finally:
+        cleanup = getattr(env, "cleanup", None)
+        if cleanup is not None:
+            cleanup()
+    if store is not None:
+        store.save_run(run)
+    return run
 
 
 async def run_plan(plan: Plan, store: ResultsStore, concurrency: int = 4) -> list[Run]:
