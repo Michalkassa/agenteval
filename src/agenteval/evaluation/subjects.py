@@ -25,7 +25,7 @@ from typing import Any
 
 from agenteval.core.types import Missing, Run, Step
 from agenteval.errors import did_you_mean
-from agenteval.evaluation.matchers import MatchResult, combine, error, match_all
+from agenteval.evaluation.matchers import READ_SUBJECT, MatchResult, combine, error, match_all
 from agenteval.language.grammar import ALL_MATCHERS, MATCHER_MODIFIERS, SUBJECTS, TRANSFORMS
 
 AGENT = "agent"  # the actor of the agent under test, as opposed to "user" or a sub-agent role
@@ -67,8 +67,37 @@ def check(run: Run, spec: Any, role: str | None = None) -> MatchResult:
     if not isinstance(spec, dict) or not spec:
         return error(f"expected a subject such as output or files, not {spec!r}")
     share = Share(run, role)
-    results = [_check_one(share, name, inner) for name, inner in spec.items()]
+    token = READ_SUBJECT.set(lambda path: read_subject(share, path))
+    try:
+        results = [_check_one(share, name, inner) for name, inner in spec.items()]
+    finally:
+        READ_SUBJECT.reset(token)
     return combine(results)
+
+
+def read_subject(share: Share, path: Any) -> Any:
+    """A subject written as a path, one key per level, with the last part as the value:
+    `files: report.md`, `state: model: auc`, `tools: text`. Over a list, a field is read
+    from every item. Missing when any part is not there."""
+    if not isinstance(path, dict) or len(path) != 1:
+        return Missing(f"the subject {path!r}")
+    [(name, rest)] = path.items()
+    if name == "files" and isinstance(rest, str):
+        return file(share, rest)
+    if name not in VALUES:
+        return Missing(f"the subject {name!r}")
+    value: Any = VALUES[name](share)
+    where = name
+    while rest is not None and rest is not True:
+        key, rest = next(iter(rest.items())) if isinstance(rest, dict) else (rest, None)
+        where += f" → {key}"
+        if isinstance(value, list):
+            value = [item[key] for item in value if isinstance(item, dict) and key in item]
+        elif isinstance(value, dict) and key in value:
+            value = value[key]
+        else:
+            return Missing(where)
+    return value
 
 
 def _check_one(share: Share, name: str, spec: Any) -> MatchResult:

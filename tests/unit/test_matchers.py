@@ -174,7 +174,12 @@ def test_an_error_beats_a_fail_and_a_pass() -> None:
         (5, {"empty": True}, "'empty' needs text, a list or a map, but the value is a number"),
         (5, {"type": "string"}, "'type' is one of text, number, list, map, bool, not 'string'"),
         ({"a": 1}, {"starts_with": "a"}, "'starts_with' needs text, but the value is a map"),
-        (ANSWER, {"found_in": {"trace": "text"}}, "the matcher 'found_in' is not available yet"),
+        (ANSWER, {"changed": True}, "the matcher 'changed' is not available yet"),
+        (
+            ANSWER,
+            {"found_in": {"tools": "text"}},
+            "'found_in' needs a run to read another subject from",
+        ),
         (ANSWER, "30 days", "expected matchers indented below the subject"),
     ],
 )
