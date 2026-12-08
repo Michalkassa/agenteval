@@ -79,6 +79,26 @@ def _typed(path: Path) -> Path:
 
 
 @app.command()
+def init(folder: Annotated[Path, typer.Argument()] = Path("eval")) -> None:
+    """Set up an eval folder in an agent's repository (default: ./eval)."""
+    from agenteval.scaffold import ScaffoldError, init_project
+
+    target = folder if folder.is_absolute() else CALLER / folder
+    name = target.resolve().parent.name  # the agent's repository
+    try:
+        written = init_project(target, name)
+    except ScaffoldError as e:
+        typer.echo(str(e), err=True)
+        raise typer.Exit(1) from None
+    shown = os.path.relpath(target, CALLER)
+    typer.echo(f"wrote {len(written)} files in {shown}/")
+    typer.echo("next:")
+    typer.echo(f"  git submodule add https://github.com/Michalkassa/agenteval {shown}/agenteval")
+    typer.echo(f"  fill in {shown}/adapter.py")
+    typer.echo(f"  python {shown}/agenteval validate")
+
+
+@app.command()
 def new(kind: str, name: str) -> None:
     """Write a commented starter file."""
     if kind not in FILE_KINDS:

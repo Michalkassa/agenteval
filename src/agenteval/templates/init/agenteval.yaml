@@ -1,0 +1,3 @@
+project: NAME
+agent_root: ..                 # the agent's repository, from this folder
+results: results               # where results go, from this folder

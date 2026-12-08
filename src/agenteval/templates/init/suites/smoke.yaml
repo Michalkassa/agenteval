@@ -1,0 +1,10 @@
+group: smoke
+tests:
+  answers:
+    description: The agent answers a simple question
+    input:
+      message: Hello, what can you do?
+    expect:
+      gives-an-answer:
+        output:
+          empty: false
