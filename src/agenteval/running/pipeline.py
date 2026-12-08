@@ -23,6 +23,7 @@ from agenteval.language.schema.agent import AgentFile
 from agenteval.language.schema.user import UserFile
 from agenteval.planning.planner import Plan, PlanError, PlannedRun, build_plan
 from agenteval.plugins.registry import PluginError
+from agenteval.running.canary import contaminate, find_canary
 from agenteval.running.runner import run_id, run_one
 from agenteval.running.setup import RunSetupError, agent_for, build_parts, user_for
 from agenteval.traces.store import ResultsStore
@@ -102,7 +103,8 @@ def run_workflow(path: Path, options: RunOptions, echo: Echo = print) -> int:
     except PipelineError as e:
         echo(str(e))
         return 1
-    store = ResultsStore.create(options.results_dir, loaded.workflow.workflow)
+    canary = project_file(project).canary
+    store = ResultsStore.create(options.results_dir, loaded.workflow.workflow, canary=canary)
     agent_root = (project / project_file(project).agent_root).resolve()
     outcomes: list[bool | None] = []
     for prefix, runs in (("smoke/", loaded.plan.smoke), ("", loaded.plan.runs)):
@@ -141,6 +143,12 @@ def _one(
     run.id = name
     evaluator = Evaluator()
     run.scores = evaluator.evaluate_run(run)
+    where = find_canary(run, store.canary) if store.canary else None
+    if where is not None:
+        reason = contaminate(run, where)
+        store.save_run(run)
+        echo(f"{SHOWN[None]}  {name}  {reason}")
+        return None
     store.save_run(run)
     passed = evaluator.run_passed(run.scores, run.test.checks)
     good = sum(1 for s in run.scores if s.passed)

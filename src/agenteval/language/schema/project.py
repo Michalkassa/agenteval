@@ -16,3 +16,6 @@ class ProjectFile(Strict):
     """The agent's repository, from this folder; put on the Python path for the adapter."""
     results: str = "results"
     """Where results go, from this folder."""
+    canary: str | None = None
+    """A random marker planted in the tests and results. A run whose trace or files hold
+    it read them, and is marked contaminated (design 9.6). `agenteval init` writes one."""

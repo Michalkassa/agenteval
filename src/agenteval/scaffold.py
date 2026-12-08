@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import secrets
 from pathlib import Path
 
 INIT = Path(__file__).parent / "templates" / "init"
@@ -12,8 +13,9 @@ class ScaffoldError(Exception):
     """The folder already has some of the files; nothing was written."""
 
 
-def planned(folder: Path, name: str) -> dict[Path, str]:
-    """Every file `init` writes, with its text."""
+def planned(folder: Path, name: str, canary: str | None = None) -> dict[Path, str]:
+    """Every file `init` writes, with its text. `canary`: a new random one if not given."""
+    canary = canary or secrets.token_hex(16)
     files = {}
     for template in sorted(INIT.rglob("*")):
         if template.is_file():
@@ -21,7 +23,8 @@ def planned(folder: Path, name: str) -> dict[Path, str]:
             target = relative.with_name(
                 RENAMED.get(relative.name, relative.name.replace("NAME", name))
             )
-            files[folder / target] = template.read_text(encoding="utf-8").replace("NAME", name)
+            text = template.read_text(encoding="utf-8")
+            files[folder / target] = text.replace("NAME", name).replace("CANARY", canary)
     return files
 
 
