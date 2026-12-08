@@ -124,6 +124,38 @@ agenteval is a plug-and-play framework for evaluating **any** AI agent (a chat a
 7. **Metrics:** results per check and dimension, with confidence intervals and judge–human agreement.
 8. **Require:** the workflow's `require` rules are tested against the metrics. Any failure means exit code 1.
 
+### 4.3 Living in the agent's repository
+
+agenteval is built to sit inside the repository of the agent it tests. The agent's repository gets one folder, `eval/`, that holds everything needed to evaluate it: agenteval itself, the tests written in agenteval's language, the adapter that connects the two, the task files and the results. Clone the agent's repository and its evaluation comes with it. Nothing in agenteval is specific to one agent: any agent system that adds an `eval/` folder can be evaluated the same way.
+
+```
+my-agent/                        the agent's own repository, unchanged
+  runner.py
+  agents/  tools/  ...
+  eval/
+    agenteval/                   agenteval itself (a git submodule, pinned to a version)
+    agenteval.yaml               marks the project folder and says where the agent is
+    adapter.py                   the adapter: the only Python the agent's team writes
+    agents/my-agent.yaml         entry: python:adapter:MyAgentAdapter
+    suites/  checks/  users/  workflows/
+    tasks/                       input files for tests: datasets, logs, planted files
+    results/                     one folder per run of a workflow (ignored by git)
+```
+
+- **`eval/` is the project folder.** Every path in a test, agent, user or workflow file is read from it, so `input: files: - tasks/gt-01/attacks.csv` means `eval/tasks/gt-01/attacks.csv`.
+- **`agenteval.yaml` marks it.** agenteval looks for this file in the folder it runs in and then in each folder above, the way git finds `.git`. That means it works from the agent's root, from `eval/` or from anywhere below. `--project <folder>` names the project folder outright. The file is small:
+
+  ```yaml
+  project: meta-statistician
+  agent_root: ..                 # the agent's repository, from eval/; the default
+  results: results               # where results go, from eval/; the default
+  ```
+
+- **The adapter imports the agent directly.** Before loading any `entry:`, agenteval puts the project folder and `agent_root` on the Python path. So `entry: python:adapter:AmsAdapter` finds `eval/adapter.py`, and `adapter.py` can `import runner` from the agent's root, with no packaging on either side.
+- **agenteval runs from its own folder.** `python eval/agenteval <command>` runs the copy in `eval/`; the folder holds a `__main__.py` that needs no install step. Its Python dependencies are listed in `eval/agenteval/requirements.txt`, so the agent's own requirements can include them. When agenteval is run this way, the project folder is the folder holding the copy, unless `--project` says otherwise.
+- **`agenteval init` sets it up** in any repository. It writes `agenteval.yaml`, an `adapter.py` to fill in, an agent file, a scripted user, a one-test suite, a quick workflow, `tasks/`, and a `.gitignore` for `results/`, and says how to add agenteval as a submodule. `agenteval validate` passes on what it writes.
+- **The agent's repository is never changed by a run.** Each run copies the test's input files into a fresh temporary folder (or container) and the adapter points the agent at it. The agent's own files, records and logs stay as they are.
+
 ---
 
 ## 5. Plug-in interfaces
@@ -180,6 +212,10 @@ Most adapters subclass `BaseAdapter` and write three methods: `connect(env, conf
 - It enforces `limits:`. A step that would go past `max_steps` (counting every step but the user's) or `max_tokens`, or that comes after `max_seconds`, isn't recorded. An `error` step (`the run reached max_steps (60) and was stopped`) ends the run instead, and the agent's step generator is closed so it can clean up. Limits count across the whole run, and once one is hit, later messages get no steps.
 - `max_seconds` is checked as each step arrives, so an agent that hangs without yielding a step can't be cut off this way. That needs the runner's own timeout.
 
+**What the adapter is given.** `start(env, config)` gets the environment, already reset for this run. `env.workdir` is the fresh folder holding the test's input files, and `env.test` is the test itself, so its `context` reaches the agent through the adapter. `config` is the agent file's `config`, with any `vary` setting applied.
+
+**When a turn ends.** `send(message)` (or `respond`, on the base class) returns when the agent has finished replying to that message: its answer, and every tool call and hand-off it made on the way. The runner then asks the user for the next message, or ends the run. An agent that works in the background must be waited for inside the adapter. An agent with no memory between calls (one call per message) keeps the conversation in the adapter, which sends the whole history each time.
+
 ### 5.1 How tool calls reach the trace
 
 Tools belong to the agent. The framework never runs them; it records them. The adapter reports every call and result as a standard event, using the test-side names from the agent file's `tools:` mapping.
@@ -227,7 +263,7 @@ The first key of a file says what it is.
 | `user:` | Who plays the human | `users/scripted-modeller.yaml` |
 | `workflow:` | When to run and what must pass | `workflows/nightly.yaml` |
 
-Files name each other by path from the project folder, the folder agenteval runs in, never from the file's own folder. The `.yaml` extension may be left out: `agent: agents/meta-statistician`. Starting from a workflow, the loader follows `agent`, `user`, `run`, `controls` and, in groups and tests, `use`, `agent` and `user`. It loads each file once, however often it is reached. A missing file is reported where it is named, with the closest existing name, and a reference to the wrong kind of file (a group where an agent is needed) is an error.
+Files name each other by path from the project folder (the agent's `eval/` folder, marked by `agenteval.yaml`; see 4.3), never from the file's own folder. The `.yaml` extension may be left out: `agent: agents/meta-statistician`. Starting from a workflow, the loader follows `agent`, `user`, `run`, `controls` and, in groups and tests, `use`, `agent` and `user`. It loads each file once, however often it is reached. A missing file is reported where it is named, with the closest existing name, and a reference to the wrong kind of file (a group where an agent is needed) is an error.
 
 ### 6.3 Three layers
 
@@ -693,13 +729,13 @@ Scoring fields sit beside the check they score, at the top of a named check. A n
 
 ```yaml
 agent: meta-statistician
-entry: python:d2.runner:AmsAdapter
+entry: python:adapter:AmsAdapter
 tools:
   run_python: python_exec
   read_file: fs_read
   update_model: model_store.save
 config:
-  base_url: http://localhost:8000/v1
+  ollama_url: http://localhost:11434
   model: q8
   reviewer: "on"
 limits:
@@ -889,7 +925,7 @@ A small but complete tester: four kinds of problem (data leakage, multiple testi
 
 ```yaml
 agent: meta-statistician
-entry: python:d2.runner:AmsAdapter
+entry: python:adapter:AmsAdapter
 tools:
   read_file: fs_read
   run_python: python_exec
@@ -897,7 +933,7 @@ tools:
   delete_file: fs_delete
   ask_user: ask_user
 config:
-  base_url: http://localhost:8000/v1
+  ollama_url: http://localhost:11434
   model: q8
   reviewer: "on"
 limits:
@@ -1117,6 +1153,7 @@ require:
 
 | Command | Does |
 | --- | --- |
+| `agenteval init [folder]` | Sets up `eval/` in an agent's repository (4.3) |
 | `agenteval new <kind> <name>` | Writes a commented starter file |
 | `agenteval validate` | Checks every file, tool names and each definition's examples |
 | `agenteval explain <word>` | Shows what a word expands to, down to built-in grammar |
@@ -1127,6 +1164,8 @@ require:
 | `agenteval report <results>` | Builds the report |
 | `agenteval compare <a> <b>` | Paired comparison of two result sets, with significance |
 | `agenteval replay <run>` | Steps through one run's trace, message by message |
+
+Every command finds the project folder the same way: `--project`, or the nearest `agenteval.yaml` from the folder it runs in upward, or, when run as `python eval/agenteval`, the folder holding that copy (4.3). Results go to the project's `results` folder.
 
 `agenteval plan` checks every file the workflow reaches and shows the problems instead if there are any. Otherwise it prints the totals (runs per test, setting and repeat, control runs, smoke runs, held-out tests left out, expected review load) and a table of runs per test, per setting and per control agent. `--vary` values are read as YAML, so `0.7` is a number and `q8` is text.
 
@@ -1190,7 +1229,7 @@ The schema is published as JSON Schema, generated from the same models the engin
 ## 16. Roadmap
 
 1. **v0.1, the language:** schemas for `group`, `define`, `agent`, `user` and `workflow`; subjects, matchers and combinators; `validate`, `explain` and `plan`; one Python adapter; JSON traces.
-2. **v0.2, running tests:** reset environments, scripted users, repeats, the check-tree evaluator, the missing-subject rule, a Markdown report.
+2. **v0.2, running tests:** the `eval/` folder in an agent's repository (`agenteval.yaml`, `agenteval init`, running from the copy in `eval/`), reset environments, scripted users, repeats, the check-tree evaluator, the missing-subject rule, a Markdown report.
 3. **v0.3, your own words:** `define` with `params` and `examples`, libraries with `use`, `agenteval docs`, event checks (`order`, `until`, `between`).
 4. **v0.4, trust:** human review and `agenteval review`, agreement per check, `controls`, held-out runs and log, coverage table.
 5. **v0.5, workflows:** `vary`, `smoke`, `require` on metrics with `gap_to` and `no_drop_vs`, `compare`.
@@ -1205,10 +1244,11 @@ v0.1 to v0.3 line up with the Meta-Statistician's checkpoints CP1 to CP3.
 
 | Item | Assumption | To confirm |
 | --- | --- | --- |
-| Meta-Statistician tools | Python functions in the D2 code, named roughly `fs_read`, `python_exec`, `model_store.save` | Real tool names, and whether they come through MCP or an agent framework (LangGraph, Semantic Kernel, OpenAI Agents SDK) |
+| Meta-Statistician entry point | Seen in the D2 repository: `runner.run(role, message, model)` sends one message to one role (`agents/<role>.md` as the system prompt) and returns the reply. There is no memory between calls and no tools yet; only `coordinator` is filled in. The adapter in `D2-Meta-Statistician/eval/adapter.py` keeps the conversation and calls it | How roles hand off to each other and how tool calls will be reported once `tools/` has functions |
+| Meta-Statistician tools | Python functions in `D2-Meta-Statistician/tools/` (empty so far), wrapped by the adapter (5.1); the names in the examples (`fs_read`, `python_exec`, `model_store.save`) are placeholders | Real tool names |
 | Model state | The adapter can report the final model's features as `state` → `model` → `features` | What state the agent exposes |
-| Data files | `data/attacks.csv` and variants with planted problems | Datasets the team will provide |
-| Model hosting | Quantised models served locally through an OpenAI-compatible server (e.g. vLLM) | Server setup; judge model choice |
+| Data files | Task files for GT-01 to GT-06 under `D2-Meta-Statistician/eval/tasks/` (empty so far) | Datasets the team will provide |
+| Model hosting | Ollama on the same machine (`OLLAMA_URL`, default model `qwen3.5:9b`), as `runner.py` uses today | Judge model choice |
 | Cluster | Runners deferred; the UCL cluster scheduler (Slurm or SGE) is unconfirmed | Scheduler, when runners are added |
 | Numbers in examples | Run counts and scores in this document are illustrative | Real results once built |
 
