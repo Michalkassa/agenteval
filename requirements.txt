@@ -1,0 +1,6 @@
+# Runtime dependencies, for running agenteval from a copy (python eval/agenteval).
+# Kept in step with pyproject.toml by tests/unit/test_run_from_copy.py.
+jsonschema>=4.18
+pydantic>=2.7
+ruamel.yaml>=0.18
+typer>=0.12
