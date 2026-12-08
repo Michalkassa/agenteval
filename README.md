@@ -102,7 +102,7 @@ src/agenteval/
   planning/      tests × vary × repeats (+ controls, held-out)
   running/       run orchestration and the `agenteval run` pipeline
   environments/  temp-folder and Docker environments
-  adapters/      adapter base class, tool wrapping, log reading, OpenAI-compatible reference
+  adapters/      adapter base class, tool wrapping, log reading
   users/         scripted and LLM user simulators
   traces/        results store (JSON lines) and export
   evaluation/    check-tree evaluator: subjects, transforms, matchers, combinators, events
