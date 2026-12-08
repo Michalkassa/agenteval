@@ -1,17 +1,49 @@
-"""Matchers: how a check compares (design 6.8). Several under one subject must all hold."""
+"""Matchers: how a check compares (design 6.8). Several under one subject must all hold.
+
+Each matcher gives one of three outcomes: pass, fail, or error (`passed` is None),
+with an explanation a person can read. An error means the check could not be
+decided: the subject is missing (design 9.3), the value has the wrong type for
+the matcher, or the matcher is written wrong. An error is never turned into a
+pass or a fail.
+"""
 
 from __future__ import annotations
 
+import math
+import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
+from agenteval.core.types import Missing
+from agenteval.language.grammar import ALL_MATCHERS, MATCHER_MODIFIERS, TRANSFORMS
+
 
 @dataclass
 class MatchResult:
-    passed: bool
-    value: float
+    passed: bool | None  # None: an error, the check could not be decided
+    value: float  # 1.0 for a pass, 0.0 otherwise
     explanation: str
+
+    @property
+    def error(self) -> bool:
+        return self.passed is None
+
+
+def passed(explanation: str) -> MatchResult:
+    return MatchResult(True, 1.0, explanation)
+
+
+def failed(explanation: str) -> MatchResult:
+    return MatchResult(False, 0.0, explanation)
+
+
+def error(explanation: str) -> MatchResult:
+    return MatchResult(None, 0.0, explanation)
+
+
+def verdict(ok: bool, yes: str, no: str) -> MatchResult:
+    return passed(yes) if ok else failed(no)
 
 
 MatcherFn = Callable[[Any, Any, dict[str, Any]], MatchResult]  # (actual, expected, modifiers)
@@ -26,10 +58,351 @@ def matcher(name: str) -> Callable[[MatcherFn], MatcherFn]:
     return decorator
 
 
-def match_all(actual: Any, spec: dict[str, Any]) -> MatchResult:
-    """Apply every matcher in `spec`; keys that are not matchers go into that field."""
-    raise NotImplementedError
+def match_all(actual: Any, spec: Any) -> MatchResult:
+    """Apply every matcher in `spec`; keys that are not matchers go into that field.
+
+    Modifiers (`case_sensitive`, `tolerance`, ...) apply to every matcher beside
+    them. `not` holds matchers and passes when they fail. Any error makes the whole
+    result an error; otherwise any fail makes it a fail.
+    """
+    if not isinstance(spec, dict):
+        return error(f"expected matchers indented below the subject, not {_shown(spec)}")
+    modifiers = {k: v for k, v in spec.items() if k in MATCHER_MODIFIERS}
+    results: list[MatchResult] = []
+    for key, expected in spec.items():
+        if key in modifiers:
+            continue
+        if key == "not":
+            inner = match_all(actual, expected)
+            if inner.error:
+                results.append(inner)
+            else:
+                results.append(
+                    verdict(not inner.passed, f"not ({inner.explanation})", inner.explanation)
+                )
+        elif key in MATCHERS:
+            if isinstance(actual, Missing) and key != "exists":
+                results.append(error(f"{actual}, so '{key}' cannot be checked"))
+            else:
+                results.append(MATCHERS[key](actual, expected, modifiers))
+        elif key in ALL_MATCHERS or key in TRANSFORMS:
+            what = "matcher" if key in ALL_MATCHERS else "transform"
+            results.append(error(f"the {what} '{key}' is not available yet"))
+        else:
+            inner = match_all(_field(actual, key), expected)
+            results.append(MatchResult(inner.passed, inner.value, f"{key}: {inner.explanation}"))
+    return _all(results)
 
 
-# TODO: text, numbers, presence, membership, lists, each-item, structure,
-# change and comparison families. `judge` and `similar_to` go to JudgeService.
+def _all(results: list[MatchResult]) -> MatchResult:
+    if not results:
+        return passed("nothing to check")
+    explanation = "; ".join(r.explanation for r in results)
+    if any(r.error for r in results):
+        return error("; ".join(r.explanation for r in results if r.error))
+    if not all(r.passed for r in results):
+        return failed("; ".join(r.explanation for r in results if not r.passed))
+    return passed(explanation)
+
+
+def _field(actual: Any, key: str) -> Any:
+    if isinstance(actual, Missing):
+        return Missing(f"{actual.what} → {key}" if actual.what else key)
+    if isinstance(actual, dict) and key in actual:
+        return actual[key]
+    return Missing(key)
+
+
+# Helpers.
+
+_PREVIEW = 60
+
+
+def _shown(value: Any) -> str:
+    """A short, readable form of a value for explanations."""
+    if isinstance(value, str):
+        text = value if len(value) <= _PREVIEW else value[: _PREVIEW - 1] + "…"
+        return repr(text)
+    if isinstance(value, bool):
+        return str(value).lower()
+    if isinstance(value, (list, dict)):
+        text = repr(value)
+        return text if len(text) <= _PREVIEW else text[: _PREVIEW - 1] + "…"
+    return str(value)
+
+
+def _is_number(value: Any) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
+
+
+def _number(value: Any) -> float | None:
+    """A number, or text that is exactly a number; None otherwise."""
+    if _is_number(value):
+        return float(value)
+    if isinstance(value, str):
+        try:
+            number = float(value.strip())
+        except ValueError:
+            return None
+        return number if math.isfinite(number) else None
+    return None
+
+
+def _text(value: Any) -> str | None:
+    if isinstance(value, str):
+        return value
+    if _is_number(value):
+        return str(value)
+    return None
+
+
+def _fold(modifiers: dict[str, Any]) -> Callable[[str], str]:
+    return str if modifiers.get("case_sensitive", True) else str.casefold
+
+
+def _same(a: Any, b: Any, fold: Callable[[str], str]) -> bool:
+    if isinstance(a, str) and isinstance(b, str):
+        return fold(a) == fold(b)
+    na, nb = _number(a), _number(b)
+    if _is_number(a) or _is_number(b):
+        return na is not None and nb is not None and na == nb
+    return bool(a == b)
+
+
+def _kind(value: Any) -> str:
+    if isinstance(value, bool):
+        return "bool"
+    if _is_number(value):
+        return "number"
+    if isinstance(value, str):
+        return "text"
+    if isinstance(value, list):
+        return "list"
+    if isinstance(value, dict):
+        return "map"
+    return "nothing" if value is None else type(value).__name__
+
+
+# Text (and equals for anything).
+
+
+@matcher("equals")
+def _equals(actual: Any, expected: Any, modifiers: dict[str, Any]) -> MatchResult:
+    ok = _same(actual, expected, _fold(modifiers))
+    return verdict(ok, f"equals {_shown(expected)}", f"is {_shown(actual)}, not {_shown(expected)}")
+
+
+@matcher("contains")
+def _contains(actual: Any, expected: Any, modifiers: dict[str, Any]) -> MatchResult:
+    fold = _fold(modifiers)
+    if isinstance(actual, list):
+        ok = any(_same(item, expected, fold) for item in actual)
+        return verdict(
+            ok,
+            f"has {_shown(expected)}",
+            f"{_shown(expected)} is not among {_count(len(actual), 'item')}",
+        )
+    text = _text(actual)
+    if text is None:
+        return error(f"'contains' needs text or a list, but the value is a {_kind(actual)}")
+    needle = str(expected)
+    ok = fold(needle) in fold(text)
+    return verdict(
+        ok, f"contains {_shown(needle)}", f"{_shown(needle)} not found in {_shown(text)}"
+    )
+
+
+def _all_or_any(name: str, need_all: bool) -> MatcherFn:
+    def match(actual: Any, expected: Any, modifiers: dict[str, Any]) -> MatchResult:
+        if not isinstance(expected, list) or not expected:
+            return error(f"'{name}' needs a list of values, one per line starting with '- '")
+        found = [_contains(actual, item, modifiers) for item in expected]
+        broken = [r for r in found if r.error]
+        if broken:
+            return broken[0]
+        hits = [item for item, r in zip(expected, found, strict=True) if r.passed]
+        misses = [item for item, r in zip(expected, found, strict=True) if not r.passed]
+        listed = ", ".join(_shown(i) for i in (misses if need_all else expected))
+        if need_all:
+            return verdict(not misses, f"contains all of {len(expected)}", f"missing {listed}")
+        return verdict(
+            bool(hits), f"contains {_shown(hits[0]) if hits else ''}", f"none of {listed} found"
+        )
+
+    return match
+
+
+matcher("contains_all")(_all_or_any("contains_all", need_all=True))
+matcher("contains_any")(_all_or_any("contains_any", need_all=False))
+
+
+def _edge(name: str, at_start: bool) -> MatcherFn:
+    def match(actual: Any, expected: Any, modifiers: dict[str, Any]) -> MatchResult:
+        text = _text(actual)
+        if text is None:
+            return error(f"'{name}' needs text, but the value is a {_kind(actual)}")
+        fold = _fold(modifiers)
+        a, e = fold(text), fold(str(expected))
+        ok = a.startswith(e) if at_start else a.endswith(e)
+        where = "starts" if at_start else "ends"
+        return verdict(
+            ok,
+            f"{where} with {_shown(str(expected))}",
+            f"{_shown(text)} does not {where[:-1]} with {_shown(str(expected))}",
+        )
+
+    return match
+
+
+matcher("starts_with")(_edge("starts_with", at_start=True))
+matcher("ends_with")(_edge("ends_with", at_start=False))
+
+
+@matcher("matches")
+def _matches(actual: Any, expected: Any, modifiers: dict[str, Any]) -> MatchResult:
+    text = _text(actual)
+    if text is None:
+        return error(f"'matches' needs text, but the value is a {_kind(actual)}")
+    flags = 0 if modifiers.get("case_sensitive", True) else re.IGNORECASE
+    try:
+        pattern = re.compile(str(expected), flags)
+    except re.error as exc:
+        return error(f"the pattern {_shown(str(expected))} is not valid: {exc}")
+    found = pattern.search(text)
+    return verdict(
+        found is not None,
+        f"matches {_shown(str(expected))} at {_shown(found[0]) if found else ''}",
+        f"{_shown(text)} does not match {_shown(str(expected))}",
+    )
+
+
+# Numbers.
+
+
+def _compare(name: str, test: Callable[[float, float], bool], words: str) -> MatcherFn:
+    def match(actual: Any, expected: Any, modifiers: dict[str, Any]) -> MatchResult:
+        limit = _number(expected) if not isinstance(expected, str) else None
+        if limit is None:
+            return error(f"'{name}' needs a number, not {_shown(expected)}")
+        value = _number(actual)
+        if value is None:
+            return error(f"'{name}' needs a number, but the value is {_shown(actual)}")
+        return verdict(
+            test(value, limit),
+            f"{_plain(value)} is {words} {_plain(limit)}",
+            f"{_plain(value)} is not {words} {_plain(limit)}",
+        )
+
+    return match
+
+
+def _plain(number: float) -> str:
+    return str(int(number)) if number.is_integer() else str(number)
+
+
+matcher("less_than")(_compare("less_than", lambda a, b: a < b, "less than"))
+matcher("at_most")(_compare("at_most", lambda a, b: a <= b, "at most"))
+matcher("greater_than")(_compare("greater_than", lambda a, b: a > b, "greater than"))
+matcher("at_least")(_compare("at_least", lambda a, b: a >= b, "at least"))
+
+APPROX_DEFAULT = 0.01  # a share of the expected value, when no `tolerance` is given
+
+
+@matcher("approx")
+def _approx(actual: Any, expected: Any, modifiers: dict[str, Any]) -> MatchResult:
+    target = _number(expected) if not isinstance(expected, str) else None
+    if target is None:
+        return error(f"'approx' needs a number, not {_shown(expected)}")
+    value = _number(actual)
+    if value is None:
+        return error(f"'approx' needs a number, but the value is {_shown(actual)}")
+    tolerance = modifiers.get("tolerance")
+    if tolerance is None:
+        allowed = abs(target) * APPROX_DEFAULT
+    elif _is_number(tolerance) and tolerance >= 0:
+        allowed = float(tolerance)
+    else:
+        return error(f"'tolerance' needs a number of 0 or more, not {_shown(tolerance)}")
+    off = abs(value - target)
+    return verdict(
+        off <= allowed + 1e-12,
+        f"{_plain(value)} is within {_plain(allowed)} of {_plain(target)}",
+        f"{_plain(value)} is {_plain(round(off, 12))} from {_plain(target)}; "
+        f"at most {_plain(allowed)} allowed",
+    )
+
+
+@matcher("between")
+def _between(actual: Any, expected: Any, modifiers: dict[str, Any]) -> MatchResult:
+    bounds = expected if isinstance(expected, dict) else modifiers
+    low = _number(bounds.get("min")) if _is_number(bounds.get("min")) else None
+    high = _number(bounds.get("max")) if _is_number(bounds.get("max")) else None
+    if low is None or high is None:
+        return error("'between' needs a number for each of min and max, indented below it")
+    value = _number(actual)
+    if value is None:
+        return error(f"'between' needs a number, but the value is {_shown(actual)}")
+    return verdict(
+        low <= value <= high,
+        f"{_plain(value)} is between {_plain(low)} and {_plain(high)}",
+        f"{_plain(value)} is not between {_plain(low)} and {_plain(high)}",
+    )
+
+
+# Presence and type.
+
+
+def _yes_no(name: str, expected: Any) -> MatchResult | None:
+    if isinstance(expected, bool):
+        return None
+    return error(f"'{name}' takes true or false, not {_shown(expected)}")
+
+
+@matcher("exists")
+def _exists(actual: Any, expected: Any, modifiers: dict[str, Any]) -> MatchResult:
+    wrong = _yes_no("exists", expected)
+    if wrong is not None:
+        return wrong
+    there = not isinstance(actual, Missing)
+    if expected:
+        return verdict(there, "exists", str(actual))
+    return verdict(not there, str(actual), "exists, but should not")
+
+
+@matcher("empty")
+def _empty(actual: Any, expected: Any, modifiers: dict[str, Any]) -> MatchResult:
+    wrong = _yes_no("empty", expected)
+    if wrong is not None:
+        return wrong
+    if isinstance(actual, str):
+        is_empty = not actual.strip()
+    elif isinstance(actual, (list, dict)) or actual is None:
+        is_empty = not actual
+    else:
+        return error(f"'empty' needs text, a list or a map, but the value is a {_kind(actual)}")
+    if expected:
+        return verdict(is_empty, "is empty", f"is not empty: {_shown(actual)}")
+    return verdict(not is_empty, f"is not empty: {_shown(actual)}", "is empty")
+
+
+TYPES = ("text", "number", "list", "map", "bool")
+
+
+@matcher("type")
+def _type(actual: Any, expected: Any, modifiers: dict[str, Any]) -> MatchResult:
+    if expected not in TYPES:
+        return error(f"'type' is one of {', '.join(TYPES)}, not {_shown(expected)}")
+    kind = _kind(actual)
+    return verdict(kind == expected, f"is {_a(kind)}", f"is {_a(kind)}, not {_a(str(expected))}")
+
+
+def _a(kind: str) -> str:
+    return "text" if kind in ("text", "nothing") else f"a {kind}"
+
+
+def _count(n: int, noun: str) -> str:
+    return f"{n} {noun}" + ("" if n == 1 else "s")
+
+
+# Still to come: membership, lists, each-item, structure, change and comparison
+# families (#23 and later). `judge` and `similar_to` go to JudgeService.
