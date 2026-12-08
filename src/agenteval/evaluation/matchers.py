@@ -16,6 +16,9 @@ from dataclasses import dataclass
 from typing import Any
 
 from agenteval.core.types import Missing
+from agenteval.evaluation.transforms import TRANSFORMS as TRANSFORM_FNS
+from agenteval.evaluation.transforms import TransformError
+from agenteval.evaluation.transforms import apply as apply_transform
 from agenteval.language.grammar import ALL_MATCHERS, MATCHER_MODIFIERS, TRANSFORMS
 
 
@@ -67,6 +70,8 @@ def match_all(actual: Any, spec: Any) -> MatchResult:
     """
     if not isinstance(spec, dict):
         return error(f"expected matchers indented below the subject, not {_shown(spec)}")
+    if "where" in spec:
+        return _match_where(actual, spec)
     modifiers = {k: v for k, v in spec.items() if k in MATCHER_MODIFIERS}
     results: list[MatchResult] = []
     for key, expected in spec.items():
@@ -80,18 +85,75 @@ def match_all(actual: Any, spec: Any) -> MatchResult:
                 results.append(
                     verdict(not inner.passed, f"not ({inner.explanation})", inner.explanation)
                 )
+        elif _is_own_field(actual, key, expected):
+            results.append(_match_field(actual, key, expected))
         elif key in MATCHERS:
             if isinstance(actual, Missing) and key != "exists":
                 results.append(error(f"{actual}, so '{key}' cannot be checked"))
             else:
                 results.append(MATCHERS[key](actual, expected, modifiers))
+        elif key in TRANSFORM_FNS:
+            results.append(_match_transformed(actual, key, expected))
         elif key in ALL_MATCHERS or key in TRANSFORMS:
             what = "matcher" if key in ALL_MATCHERS else "transform"
             results.append(error(f"the {what} '{key}' is not available yet"))
         else:
-            inner = match_all(_field(actual, key), expected)
-            results.append(MatchResult(inner.passed, inner.value, f"{key}: {inner.explanation}"))
+            results.append(_match_field(actual, key, expected))
     return combine(results)
+
+
+def _is_own_field(actual: Any, key: str, expected: Any) -> bool:
+    """Whether `key` means a field of the map, though a matcher or transform has its name.
+
+    Events have a `type`, tool calls may have a `code` or `text` argument: when the map
+    has the field and checks are written under it (`type: equals: handoff`), it is the
+    field. `type: text` or `count: 2` are still the matcher and the transform.
+    """
+    return isinstance(actual, dict) and key in actual and isinstance(expected, dict)
+
+
+def _match_field(actual: Any, key: str, expected: Any) -> MatchResult:
+    inner = match_all(_field(actual, key), expected)
+    return MatchResult(inner.passed, inner.value, f"{key}: {inner.explanation}")
+
+
+def _match_transformed(actual: Any, name: str, expected: Any) -> MatchResult:
+    """Reshape `actual`, then check the result with what is written under the transform.
+
+    `count: 3` and `length: 3` are short for `equals: 3` under them.
+    """
+    try:
+        value = apply_transform(name, actual)
+    except TransformError as e:
+        return error(f"{name}: {e}")
+    if name in ("count", "length") and not isinstance(expected, dict):
+        expected = {"equals": expected}
+    inner = match_all(value, expected)
+    return MatchResult(inner.passed, inner.value, f"{name}: {inner.explanation}")
+
+
+def _match_where(actual: Any, spec: dict[str, Any]) -> MatchResult:
+    """Keep the items of a list that pass the `where` check, then check the rest of `spec`.
+
+    An item the check cannot decide makes the whole check an error, so a misspelt
+    field cannot quietly filter every item out.
+    """
+    rest = {k: v for k, v in spec.items() if k != "where"}
+    if isinstance(actual, Missing):
+        return match_all(actual, rest)
+    if not isinstance(actual, list):
+        return error(f"'where' needs a list, but the value is {_shown(actual)}")
+    kept = []
+    for number, item in enumerate(actual, start=1):
+        result = match_all(item, spec["where"])
+        if result.error:
+            return error(f"where: item {number}: {result.explanation}")
+        if result.passed:
+            kept.append(item)
+    inner = match_all(kept, rest)
+    return MatchResult(
+        inner.passed, inner.value, f"where ({len(kept)} of {len(actual)}): {inner.explanation}"
+    )
 
 
 def combine(results: list[MatchResult]) -> MatchResult:

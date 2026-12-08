@@ -228,3 +228,25 @@ def test_mistakes_are_errors(spec: Any, message: str) -> None:
     passed, explanation = outcome(spec)
     assert passed is None
     assert explanation.startswith(message), explanation
+
+
+@pytest.mark.parametrize(
+    "spec",
+    [
+        {"tools": {"where": {"name": {"equals": "run_python"}}, "count": {"at_most": 10}}},
+        {"agent": {"reviewer": {"messages": {"count": {"at_least": 1}}}}},
+        {"output": {"numbers": {"contains": 0.81}}},
+        {"files": {"report.md": {"lines": {"first": {"equals": "# Churn"}}}}},
+        {"files": {"out/*": {"count": 2}}},
+        {
+            "trace": {
+                "where": {"type": {"equals": "handoff"}},
+                "first": {"to": {"equals": "reviewer"}},
+            }
+        },
+    ],
+    ids=str,
+)
+def test_the_design_examples_with_transforms(spec: dict[str, Any]) -> None:
+    passed, explanation = outcome(spec)
+    assert passed is True, explanation
