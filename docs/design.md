@@ -174,6 +174,12 @@ class NumbersTraceable: ...
 
 YAML names a plug-in by its registered name (`environment: tempdir`) or by an entry, `python:module:Class`, which imports the class from any package on the Python path; that is how an agent file names its adapter. Built-in plug-ins are registered before any lookup. An entry is checked when it is loaded, not halfway through a run: a module that isn't there, a misspelt class (with the closest name in that module), a failing import, or a class missing a method of its kind's protocol each give one clear error. In stored traces a step keeps only the fields that are set, and the hand-off source is written `from`, as event patterns write it.
 
+Most adapters subclass `BaseAdapter` and write three methods: `connect(env, config)` starts the agent or reaches it, pointed at the environment's folder; `respond(message)` yields the steps the agent takes, in the agent's own tool names; `disconnect()` stops it. The base class provides `start`, `send` and `stop`:
+
+- It renames every tool to its test-side name from the agent file's `tools:`. A tool the file doesn't map keeps its own name.
+- It enforces `limits:`. A step that would go past `max_steps` (counting every step but the user's) or `max_tokens`, or that comes after `max_seconds`, isn't recorded. An `error` step (`the run reached max_steps (60) and was stopped`) ends the run instead, and the agent's step generator is closed so it can clean up. Limits count across the whole run, and once one is hit, later messages get no steps.
+- `max_seconds` is checked as each step arrives, so an agent that hangs without yielding a step can't be cut off this way. That needs the runner's own timeout.
+
 ### 5.1 How tool calls reach the trace
 
 Tools belong to the agent. The framework never runs them; it records them. The adapter reports every call and result as a standard event, using the test-side names from the agent file's `tools:` mapping.
