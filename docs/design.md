@@ -121,6 +121,8 @@ agenteval is a plug-and-play framework for evaluating **any** AI agent (a chat a
    4. save the trace, final files, state and run record.
 
    A turn is one user message and every step the agent takes before `send()` returns. The run ends when the user has nothing more to say, when a limit is hit, or after 100 user turns if the user sets no `max_turns`. Each run has its own id: `suite/group/test#repeat`, plus the setting in brackets and `@control` for control runs.
+
+   A crash in the agent, the adapter or the user ends the run with an `error` event: `the run crashed: ConnectionError: …`. The run is still collected, saved and evaluated, and its folder is cleaned up.
 5. **Evaluate the check tree** for the run, bottom-up: read each subject, compare with its matcher, combine. A missing subject is an error, never a pass.
 6. **Human review:** a blind sample of runs (plus every failed and critical run, by default) goes to reviewers, who judge every check.
 7. **Metrics:** results per check and dimension, with confidence intervals and judge–human agreement.
@@ -214,7 +216,7 @@ Most adapters subclass `BaseAdapter` and write three methods: `connect(env, conf
 - It enforces `limits:`. A step that would go past `max_steps` (counting every step but the user's) or `max_tokens`, or that comes after `max_seconds`, isn't recorded. An `error` step (`the run reached max_steps (60) and was stopped`) ends the run instead, and the agent's step generator is closed so it can clean up. Limits count across the whole run, and once one is hit, later messages get no steps.
 - `max_seconds` is checked as each step arrives, so an agent that hangs without yielding a step can't be cut off this way. That needs the runner's own timeout.
 
-**What the adapter is given.** `start(env, config)` gets the environment, already reset for this run. `env.workdir` is the fresh folder holding the test's input files, and `env.test` is the test itself, so its `context` reaches the agent through the adapter. `config` is the agent file's `config`, with any `vary` setting applied.
+**What the adapter is given.** `start(env, config)` gets the environment, already reset for this run. `env.workdir` is the fresh folder holding the test's input files, and `env.test` is the test itself, so its `context` reaches the agent through the adapter. `config` is the agent file's `config`, with any `vary` setting applied. A setting such as `agent.config.reviewer.model: q8` goes into a copy, so the agent file is never changed. Only `agent` → `config` values can be varied. A run uses its control agent, else the test's own `agent`, else the workflow's, and its user from the test, else the workflow. A `BaseAdapter` subclass is given the agent file's `tools` and `limits`.
 
 **When a turn ends.** `send(message)` (or `respond`, on the base class) returns when the agent has finished replying to that message: its answer, and every tool call and hand-off it made on the way. The runner then asks the user for the next message, or ends the run. An agent that works in the background must be waited for inside the adapter. An agent with no memory between calls (one call per message) keeps the conversation in the adapter, which sends the whole history each time.
 
@@ -725,6 +727,8 @@ A library path is read from the project folder, like every path (6.2), and must 
 | `explain` | `true` / `false` | `true` | Store a written reason with the verdict |
 
 Scoring fields sit beside the check they score, at the top of a named check. A named check that holds only scoring fields, and nothing to look at, is an error.
+
+Every named check gets a score: pass, fail or error, a value and an explanation (empty with `explain: false`). A run passes when no `critical` or `major` check fails. If none fails but one of them is an error, the run's outcome is an error. `minor` checks are reported but never decide it. A check that crashes is an error, and the other checks are still scored.
 
 ### 6.13 Agent files
 
