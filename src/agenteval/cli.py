@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from typing import Annotated, Any
 
@@ -40,11 +41,35 @@ def _parse_vary(values: list[str] | None) -> dict[str, Any]:
     return out
 
 
+CALLER = Path.cwd()  # the folder the command was run in, before moving to the project
+
+
 @app.callback(invoke_without_command=True)
-def main(version: Annotated[bool, typer.Option("--version")] = False) -> None:
+def main(
+    version: Annotated[bool, typer.Option("--version")] = False,
+    project: Annotated[
+        Path | None,
+        typer.Option(help="The project folder; default: the nearest one with agenteval.yaml."),
+    ] = None,
+) -> None:
+    """Every command runs in the project folder, so file references read from it (4.3)."""
+    global CALLER
+    from agenteval.language.project import find_project
+
     if version:
         typer.echo(__version__)
         raise typer.Exit()
+    CALLER = Path.cwd()
+    if project is not None and not project.is_dir():
+        typer.echo(f"--project {project}: there is no such folder", err=True)
+        raise typer.Exit(2)
+    os.chdir(find_project(CALLER, project))
+
+
+def _typed(path: Path) -> Path:
+    from agenteval.language.project import from_caller
+
+    return from_caller(path, CALLER)
 
 
 @app.command()
@@ -72,7 +97,7 @@ def validate(paths: Annotated[list[Path] | None, typer.Argument()] = None) -> No
     from agenteval.language.validate import format_problems
     from agenteval.language.validate import validate as check
 
-    problems, files = check(paths or [])
+    problems, files = check([_typed(p) for p in paths or []])
     if problems:
         typer.echo(format_problems(problems))
         raise typer.Exit(1)
@@ -148,6 +173,8 @@ def plan(
     from agenteval.core.types import Test
     from agenteval.errors import Problem, format_problems
     from agenteval.language.expander import flatten_group
+
+    workflow = _typed(workflow)
     from agenteval.language.loader import Reference, _shown, load_reachable, resolve
     from agenteval.language.schema import WorkflowFile
     from agenteval.planning.planner import PlanError, build_plan, format_plan
