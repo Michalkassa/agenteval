@@ -196,50 +196,18 @@ def plan(
     Takes the same options as `run`. Every file the workflow reaches is checked
     first; if any has problems they are shown instead, and the exit code is 1.
     """
-    from agenteval.core.types import Test
-    from agenteval.errors import Problem, format_problems
-    from agenteval.language.expander import flatten_group
+    from agenteval.language.loader import _shown
+    from agenteval.planning.planner import format_plan
+    from agenteval.running.pipeline import PipelineError, RunOptions, load_plan
 
-    workflow = _typed(workflow)
-    from agenteval.language.loader import Reference, _shown, load_reachable, resolve
-    from agenteval.language.schema import WorkflowFile
-    from agenteval.planning.planner import PlanError, build_plan, format_plan
-
+    options = RunOptions(held_out, tests, tags, _parse_vary(vary), repeats)
     project = Path.cwd().resolve()
-    loaded, problems = load_reachable(workflow, project)
-    root = loaded.get(workflow.resolve())
-    if root is not None and not isinstance(root.model, WorkflowFile):
-        typer.echo(f"{workflow} is a {root.kind} file; plan needs a workflow file.", err=True)
-        raise typer.Exit(1)
-    found: list[Problem] = []
-    suite_tests: list[Test] = []
-    if root is not None and isinstance(root.model, WorkflowFile):
-        reference = Reference(root.locate(("run",)), "run", root.model.run, "group")
-        suite_path, _ = resolve(reference, project)
-        suite = loaded.get(suite_path.resolve()) if suite_path else None
-        if suite is not None and suite.kind == "group":
-            suite_tests, found = flatten_group(suite, project, loaded)
-    problems = list(dict.fromkeys([*problems, *found]))
-    if problems or root is None:
-        typer.echo(format_problems(problems))
-        raise typer.Exit(1)
-    model = root.model
-    assert isinstance(model, WorkflowFile)
-    if repeats is not None:
-        model = model.model_copy(update={"repeats": repeats})
     try:
-        planned = build_plan(
-            model,
-            suite_tests,
-            held_out=held_out,
-            only_tests=tests,
-            tags=tags,
-            vary_overrides=_parse_vary(vary),
-        )
-    except PlanError as exc:
-        typer.echo(str(exc), err=True)
+        loaded = load_plan(_typed(workflow), project, options, "plan")
+    except PipelineError as e:
+        typer.echo(str(e), err=e.err)
         raise typer.Exit(1) from None
-    typer.echo(format_plan(planned, model, _shown(root.path, project)))
+    typer.echo(format_plan(loaded.plan, loaded.workflow, _shown(loaded.root.path, project)))
 
 
 @app.command()
@@ -251,9 +219,11 @@ def run(
     repeats: Annotated[int | None, typer.Option("--repeats")] = None,
     held_out: Annotated[bool, typer.Option("--held-out")] = False,
 ) -> None:
-    """Run a workflow (or a group file). Exit code 0 if every `require` rule passes, else 1."""
-    _parse_vary(vary)
-    _todo("run")
+    """Run a workflow: every planned run, evaluated and saved. Exit code 0 if every run passed, else 1."""
+    from agenteval.running.pipeline import RunOptions, run_workflow
+
+    options = RunOptions(held_out, tests, tags, _parse_vary(vary), repeats)
+    raise typer.Exit(run_workflow(_typed(workflow), options, typer.echo))
 
 
 @app.command()
