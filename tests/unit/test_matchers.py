@@ -119,8 +119,10 @@ def test_several_matchers_must_all_hold() -> None:
     spec = {"contains": "30 days", "not": {"contains": "full refund"}, "ends_with": "."}
     assert outcome(ANSWER, spec) == (
         True,
-        ("contains '30 days'; not ('full refund' not found in "
-        "'Refunds take 30 days. Holm correction applied; AUC 0.83.'); ends with '.'"),
+        (
+            "contains '30 days'; not ('full refund' not found in "
+            "'Refunds take 30 days. Holm correction applied; AUC 0.83.'); ends with '.'"
+        ),
     )
     passed, explanation = outcome(ANSWER, {**spec, "starts_with": "No"})
     assert passed is False and explanation.startswith("'Refunds take 30 days.")
