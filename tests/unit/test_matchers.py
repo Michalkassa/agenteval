@@ -167,6 +167,8 @@ def test_an_error_beats_a_fail_and_a_pass() -> None:
         (ANSWER, {"contains_all": "Holm"}, "'contains_all' needs a list of values"),
         (5, {"at_most": "ten"}, "'at_most' needs a number, not 'ten'"),
         (5, {"between": {"min": 1}}, "'between' needs a number for each of min and max"),
+        (5, {"between": {"min": 9, "max": 1}}, "'between' needs min below max"),
+        (5, {"between": {"min": 5, "max": 5}}, "'between' needs min below max"),
         (5, {"approx": 5, "tolerance": -1}, "'tolerance' needs a number of 0 or more"),
         (5, {"exists": "yes"}, "'exists' takes true or false, not 'yes'"),
         (5, {"empty": True}, "'empty' needs text, a list or a map, but the value is a number"),

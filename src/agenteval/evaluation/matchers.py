@@ -339,6 +339,8 @@ def _between(actual: Any, expected: Any, modifiers: dict[str, Any]) -> MatchResu
     high = _number(bounds.get("max")) if _is_number(bounds.get("max")) else None
     if low is None or high is None:
         return error("'between' needs a number for each of min and max, indented below it")
+    if low >= high:
+        return error(f"'between' needs min below max, not min {_plain(low)} and max {_plain(high)}")
     value = _number(actual)
     if value is None:
         return error(f"'between' needs a number, but the value is {_shown(actual)}")
