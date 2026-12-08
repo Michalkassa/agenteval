@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Any
 
 import typer
 
@@ -20,14 +20,22 @@ def _todo(command: str) -> None:
     raise typer.Exit(2)
 
 
-def _parse_vary(values: list[str] | None) -> dict[str, str]:
-    """`--vary agent.config.model=q8` -> {"agent.config.model": "q8"}."""
-    out: dict[str, str] = {}
+def _parse_vary(values: list[str] | None) -> dict[str, Any]:
+    """`--vary agent.config.model=q8` -> {"agent.config.model": "q8"}; values read as YAML."""
+    from ruamel.yaml import YAML
+    from ruamel.yaml.error import YAMLError
+
+    yaml = YAML(typ="safe", pure=True)
+    out: dict[str, Any] = {}
     for item in values or []:
         key, sep, value = item.partition("=")
         if not sep:
             raise typer.BadParameter(f"expected key=value, got {item!r}")
-        out[key] = value
+        try:
+            parsed = yaml.load(value)  # 0.7 is a number, true a yes/no, q8 text
+        except YAMLError:
+            parsed = value
+        out[key] = parsed if isinstance(parsed, (str, int, float, bool)) else value
     return out
 
 
@@ -123,9 +131,61 @@ def docs(out: Annotated[Path, typer.Option()] = Path("docs/reference")) -> None:
 
 
 @app.command()
-def plan(workflow: Path) -> None:
-    """Show runs and review load without running."""
-    _todo("plan")
+def plan(
+    workflow: Path,
+    tests: Annotated[list[str] | None, typer.Option("--tests")] = None,
+    tags: Annotated[list[str] | None, typer.Option("--tags")] = None,
+    vary: Annotated[list[str] | None, typer.Option("--vary")] = None,
+    repeats: Annotated[int | None, typer.Option("--repeats", min=1)] = None,
+    held_out: Annotated[bool, typer.Option("--held-out")] = False,
+) -> None:
+    """Show runs and review load without running.
+
+    Takes the same options as `run`. Every file the workflow reaches is checked
+    first; if any has problems they are shown instead, and the exit code is 1.
+    """
+    from agenteval.core.types import Test
+    from agenteval.errors import Problem, format_problems
+    from agenteval.language.expander import flatten_group
+    from agenteval.language.loader import Reference, _shown, load_reachable, resolve
+    from agenteval.language.schema import WorkflowFile
+    from agenteval.planning.planner import PlanError, build_plan, format_plan
+
+    project = Path.cwd().resolve()
+    loaded, problems = load_reachable(workflow, project)
+    root = loaded.get(workflow.resolve())
+    if root is not None and not isinstance(root.model, WorkflowFile):
+        typer.echo(f"{workflow} is a {root.kind} file; plan needs a workflow file.", err=True)
+        raise typer.Exit(1)
+    found: list[Problem] = []
+    suite_tests: list[Test] = []
+    if root is not None and isinstance(root.model, WorkflowFile):
+        reference = Reference(root.locate(("run",)), "run", root.model.run, "group")
+        suite_path, _ = resolve(reference, project)
+        suite = loaded.get(suite_path.resolve()) if suite_path else None
+        if suite is not None and suite.kind == "group":
+            suite_tests, found = flatten_group(suite, project, loaded)
+    problems = list(dict.fromkeys([*problems, *found]))
+    if problems or root is None:
+        typer.echo(format_problems(problems))
+        raise typer.Exit(1)
+    model = root.model
+    assert isinstance(model, WorkflowFile)
+    if repeats is not None:
+        model = model.model_copy(update={"repeats": repeats})
+    try:
+        planned = build_plan(
+            model,
+            suite_tests,
+            held_out=held_out,
+            only_tests=tests,
+            tags=tags,
+            vary_overrides=_parse_vary(vary),
+        )
+    except PlanError as exc:
+        typer.echo(str(exc), err=True)
+        raise typer.Exit(1) from None
+    typer.echo(format_plan(planned, model, _shown(root.path, project)))
 
 
 @app.command()

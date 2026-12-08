@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 import itertools
 import math
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -174,3 +175,63 @@ def _sample(test: Test, workflow: WorkflowFile) -> float:
     review |= {k: v for k, v in test.review.items() if v is not None}
     sample = review.get("sample", REVIEW_DEFAULTS.sample)
     return float(sample if sample is not None else 0)
+
+
+def format_plan(plan: Plan, workflow: WorkflowFile, source: str) -> str:
+    """The plan as people read it: totals, then runs per test, setting and control."""
+    lines = [f"Plan for {workflow.workflow} ({source})", ""]
+    main, controls = plan.main, plan.controls
+    tests, settings = len(plan.tests), len(plan.settings)
+    total = len(plan.smoke) + len(plan.runs)
+    lines.append(
+        f"  {_count(total, 'run')}: {_count(tests, 'test')} × {_count(settings, 'setting')} × "
+        f"{_count(workflow.repeats, 'repeat')} = {len(main)}"
+        + (f", plus {_count(len(controls), 'control run')}" if controls else "")
+        + (f", plus {_count(len(plan.smoke), 'smoke run')} first" if plan.smoke else "")
+    )
+    if plan.held_out_left_out:
+        n = plan.held_out_left_out
+        it = "it" if n == 1 else "them"
+        lines.append(f"  {_count(n, 'held-out test')} left out; add --held-out to include {it}")
+    review = (workflow.review or Review()).resolved()
+    always = ", ".join(review.always or [])
+    lines.append(
+        f"  Review: about {_count(plan.review_load, 'run')} sampled"
+        + (f", plus every run listed in always: {always}" if always else "")
+    )
+
+    if plan.smoke:
+        lines += ["", "Smoke tests run first; the rest runs only if they pass."]
+        lines += _table("Smoke test", _tally(run.test.id for run in plan.smoke))
+    lines.append("")
+    lines += _table("Test", _tally(run.test.id for run in main))
+    lines.append("")
+    lines += _table("Setting", _tally(_setting(run.setting) for run in main))
+    if controls:
+        lines.append("")
+        lines += _table("Control", _tally(str(run.control) for run in controls))
+    return "\n".join(lines)
+
+
+def _count(n: int, noun: str) -> str:
+    return f"{n} {noun}" + ("" if n == 1 else "s")
+
+
+def _setting(setting: dict[str, Any]) -> str:
+    if not setting:
+        return "(the agent's own settings)"
+    return ", ".join(f"{path}={value}" for path, value in setting.items())
+
+
+def _tally(names: Iterable[str]) -> dict[str, int]:
+    counts: dict[str, int] = {}
+    for name in names:
+        counts[name] = counts.get(name, 0) + 1
+    return counts
+
+
+def _table(heading: str, counts: dict[str, int]) -> list[str]:
+    width = max([len(heading), *(len(name) for name in counts)])
+    rows = [f"{heading:<{width}}  Runs"]
+    rows += [f"{name:<{width}}  {count:>4}" for name, count in counts.items()]
+    return rows

@@ -1063,12 +1063,14 @@ require:
 | `agenteval validate` | Checks every file, tool names and each definition's examples |
 | `agenteval explain <word>` | Shows what a word expands to, down to built-in grammar |
 | `agenteval docs` | Builds reference pages from every library |
-| `agenteval plan <workflow>` | Shows runs and review load without running |
+| `agenteval plan <workflow>` | Shows runs and review load without running; takes the same options as `run` |
 | `agenteval run <workflow>` | Runs it; `--tests`, `--tags`, `--vary agent.config.model=q8` narrow it; `--held-out` includes held-out tests |
 | `agenteval review <results>` | Review page: one run, each check in plain words |
 | `agenteval report <results>` | Builds the report |
 | `agenteval compare <a> <b>` | Paired comparison of two result sets, with significance |
 | `agenteval replay <run>` | Steps through one run's trace, message by message |
+
+`agenteval plan` checks every file the workflow reaches and shows the problems instead if there are any. Otherwise it prints the totals (runs per test, setting and repeat, control runs, smoke runs, held-out tests left out, expected review load) and a table of runs per test, per setting and per control agent. `--vary` values are read as YAML, so `0.7` is a number and `q8` is text.
 
 `agenteval explain` knows the words of `std` and of every library in the project folder. For a word it prints where it is defined, its description and params, then its expansion down to built-in grammar, with each param left as `$name`; a subject word shows `...` where the matchers go. Given a test's id (`statistics-review/leakage/leaky-feature`) it prints that test's checks, fully expanded. A built-in keyword gets one line saying what it is, and anything else gets the closest word or test id.
 
