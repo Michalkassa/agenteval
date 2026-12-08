@@ -299,6 +299,8 @@ A group holds tests and other groups. Anything set on a group flows down to ever
 | `replace_tools` | Yes | Fake tools for everything inside |
 | `tests` | – | Named tests and groups |
 
+A check is replaced whole: a test's `finishes:` check takes the place of the group's `finishes:`, and nothing from inside the group's check is kept. `use` is a list, so an inner `use` replaces the outer one: list every library the inner tests need. A group's `description` describes the group and does not flow. Each test is known by the names from the top group down, joined by `/`: `statistics-review/leakage/leaky-feature`. Words are expanded after the settings have flowed down.
+
 ```yaml
 group: statistics-review
 use:
