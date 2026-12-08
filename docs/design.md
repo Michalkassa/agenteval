@@ -361,6 +361,15 @@ Several subjects in one check must all hold, with the same rule as matchers: any
 | `text` | Plain text of anything |
 | `where:` | Only the items that pass a check, before comparing |
 
+How transforms behave:
+
+- `json`, `yaml` and `csv` parse text. Text wrapped in a single code fence (```` ```json ````) is read from inside it, since agents often answer that way. `csv` gives one map per row, keyed by the header row. Its cells stay text, which number matchers still read.
+- `lines` drops blank lines. `words` drops the punctuation around words, so `don't` and `train-test` are one word each. `numbers` finds every number standing on its own, so `1,200` is 1200, but the 2 in `v2` isn't a number. `code` gives the contents of every fenced code block.
+- `count` is the number of items in a list or map. `length` is the same, or the number of characters in text. `count: 3` is short for `count: equals: 3`.
+- `where:` keeps the items of a list that pass its check, and the keys beside it then check what is left: `tools: where: name: run_python` with `count: at_most: 10`.
+- A value that can't be reshaped makes the check an error, never a fail. That covers text that isn't valid JSON, `first` of an empty list, and `lines` of a number. A `where:` check that can't be decided on some item is an error too, so a misspelt field can't quietly filter every item out.
+- A map's own field wins over a matcher or transform of the same name, when checks are written under it: `trace: where: type: equals: handoff` reads each event's `type` field. `type: text` and `count: 2` are still the matcher and the transform.
+
 ```yaml
 expect:
   finishes-quickly:
