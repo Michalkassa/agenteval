@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "agenteval file",
-  "description": "The first key says what the file is: group, define, agent, user, workflow.",
+  "description": "The first key says what the file is: group, define, agent, user, workflow, project.",
   "type": "object",
   "anyOf": [
     {
@@ -27,6 +27,11 @@
     {
       "required": [
         "workflow"
+      ]
+    },
+    {
+      "required": [
+        "project"
       ]
     }
   ],
@@ -107,6 +112,16 @@
       },
       "then": {
         "$ref": "#/$defs/WorkflowFile"
+      }
+    },
+    {
+      "if": {
+        "required": [
+          "project"
+        ]
+      },
+      "then": {
+        "$ref": "#/$defs/ProjectFile"
       }
     }
   ],
@@ -766,6 +781,34 @@
         }
       },
       "title": "NamedCheck",
+      "type": "object"
+    },
+    "ProjectFile": {
+      "additionalProperties": false,
+      "description": "Marks the project folder, usually the `eval/` folder in an agent's repository (design 4.3).",
+      "properties": {
+        "project": {
+          "description": "Name.",
+          "title": "Project",
+          "type": "string"
+        },
+        "agent_root": {
+          "default": "..",
+          "description": "The agent's repository, from this folder; put on the Python path for the adapter.",
+          "title": "Agent Root",
+          "type": "string"
+        },
+        "results": {
+          "default": "results",
+          "description": "Where results go, from this folder.",
+          "title": "Results",
+          "type": "string"
+        }
+      },
+      "required": [
+        "project"
+      ],
+      "title": "ProjectFile",
       "type": "object"
     },
     "Reply": {

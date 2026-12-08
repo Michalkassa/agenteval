@@ -9,6 +9,7 @@ from pydantic import BaseModel
 from agenteval.language.schema.agent import AgentFile
 from agenteval.language.schema.define import DefineFile
 from agenteval.language.schema.group import GroupSpec
+from agenteval.language.schema.project import ProjectFile
 from agenteval.language.schema.user import UserFile
 from agenteval.language.schema.workflow import WorkflowFile
 
@@ -18,6 +19,15 @@ SCHEMAS: dict[str, type[BaseModel]] = {
     "agent": AgentFile,
     "user": UserFile,
     "workflow": WorkflowFile,
+    "project": ProjectFile,
 }
 
-__all__ = ["SCHEMAS", "AgentFile", "DefineFile", "GroupSpec", "UserFile", "WorkflowFile"]
+__all__ = [
+    "SCHEMAS",
+    "AgentFile",
+    "DefineFile",
+    "GroupSpec",
+    "ProjectFile",
+    "UserFile",
+    "WorkflowFile",
+]

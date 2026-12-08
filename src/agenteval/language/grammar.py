@@ -6,7 +6,7 @@ evaluator, `explain` and the JSON Schema generator.
 
 from agenteval.core.types import EVENT_TYPES
 
-FILE_KINDS = ("group", "define", "agent", "user", "workflow")  # 6.2: first key of a file
+FILE_KINDS = ("group", "define", "agent", "user", "workflow", "project")  # 6.2: first key
 
 # 6.7 Subjects
 SUBJECTS = (
