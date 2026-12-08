@@ -410,6 +410,15 @@ expect:
 | Change | `changed`, `unchanged` (compared with the start of the run) |
 | Comparison | `gap_to` (how far below another subject this one is; combine with `at_most`), `ratio_to` (this divided by another subject) |
 
+How the membership, list, each-item and structure matchers read:
+
+- `one_of` takes a list of options. `in` takes a list (the same as `one_of`) or a text that the value must appear in. `subset_of` passes when every item of the list is among the options given. `superset_of` passes when the list has every value given. `case_sensitive: false` applies to all four.
+- `has` passes when some item of the list has the fields given, each equal to its value, or passing the checks written under it: `has: name: run_python`. An item without those fields isn't the one.
+- `sorted` takes `true` or `ascending`, `descending`, or `false`. The list must be all numbers or all text. `unique: true` passes when no item repeats.
+- `each`, `some` and `no` check every item of a list, or every value of a map (such as the files a glob matched). `each` passes on an empty list and `some` fails on one. An item the check can't decide makes the whole check an error.
+- `keys` with a list passes when the map has at least those keys. With matchers under it, they check the list of keys (`keys: count: 3`).
+- `schema` checks a value against JSON Schema: a file named from the project folder (`schemas/answer.json`), or a schema written in place. Under `json`, it checks a structured answer. A failure names the first place the value goes wrong.
+
 When a matcher's value is another subject (`found_in`, `gap_to`, `ratio_to`), the subject is written nested, with its last part as the value: `gap_to` → `metrics` → `dev: pass_rate`.
 
 Several matchers under one subject must all hold.
