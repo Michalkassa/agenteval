@@ -393,6 +393,8 @@ When a matcher's value is another subject (`found_in`, `gap_to`, `ratio_to`), th
 
 Several matchers under one subject must all hold.
 
+Every matcher gives one of three outcomes, each with an explanation a person can read: pass, fail, or **error**, when the check cannot be decided. A missing subject (9.3), a value of the wrong type (`at_most` on text that is not a number), or a matcher written wrong (an invalid `matches` pattern, `between` without `max`) is an error, never a pass or a fail. When several matchers sit under one subject, any error makes the result an error, and otherwise any fail makes it a fail; `not` turns a pass into a fail and back, but leaves an error an error. `exists: false` is the one matcher that passes on a missing subject. Text matchers compare case by case unless `case_sensitive: false` sits beside them. Number matchers also accept text that is exactly a number, such as `"0.83"`. `contains` on a list looks for the item. `approx` without `tolerance` allows 1% of the expected value. `between` includes `min` and `max`.
+
 ```yaml
 expect:
   refund-answer:
@@ -817,6 +819,8 @@ Agents are not deterministic, so one run proves little.
 
 Repeat *i* of a test uses the same seed in every `vary` setting, so comparisons are paired.
 
+**The plan.** A workflow makes one run per test, per `vary` combination, per repeat; `vary` is multiplied out in the order written, and `--vary agent.config.model=q4` pins one setting (or adds one the workflow does not vary). Each control agent then runs every chosen test once, with the agent's own settings. Held-out tests are left out unless `--held-out` is given. `--tests` picks tests by whole names in their id: `spots-leak`, `leakage/spots-leak`, or the group `leakage`; a name that picks nothing is an error with the closest name. `--tags` keeps tests with any of the tags. Smoke tests run in every setting, `smoke` → `repeats` times each, before the rest, and may not be held out. The expected review load is each run's `sample` share (from the test, then the workflow, then 0.1), added up and rounded up; runs listed in `always`, such as failed ones, come on top.
+
 **The report contains:** a summary per setting; results by dimension and group; dev and held-out side by side; comparison with a baseline run; cost and speed; judge–human agreement (unconfirmed metrics marked); coverage; control results; the held-out log; the run record; and failure examples, the worst runs with each check's explanation and a link to the trace (`agenteval replay`).
 
 ---
@@ -1061,12 +1065,16 @@ require:
 | `agenteval validate` | Checks every file, tool names and each definition's examples |
 | `agenteval explain <word>` | Shows what a word expands to, down to built-in grammar |
 | `agenteval docs` | Builds reference pages from every library |
-| `agenteval plan <workflow>` | Shows runs and review load without running |
+| `agenteval plan <workflow>` | Shows runs and review load without running; takes the same options as `run` |
 | `agenteval run <workflow>` | Runs it; `--tests`, `--tags`, `--vary agent.config.model=q8` narrow it; `--held-out` includes held-out tests |
 | `agenteval review <results>` | Review page: one run, each check in plain words |
 | `agenteval report <results>` | Builds the report |
 | `agenteval compare <a> <b>` | Paired comparison of two result sets, with significance |
 | `agenteval replay <run>` | Steps through one run's trace, message by message |
+
+`agenteval plan` checks every file the workflow reaches and shows the problems instead if there are any. Otherwise it prints the totals (runs per test, setting and repeat, control runs, smoke runs, held-out tests left out, expected review load) and a table of runs per test, per setting and per control agent. `--vary` values are read as YAML, so `0.7` is a number and `q8` is text.
+
+`agenteval explain` knows the words of `std` and of every library in the project folder. For a word it prints where it is defined, its description and params, then its expansion down to built-in grammar, with each param left as `$name`; a subject word shows `...` where the matchers go. Given a test's id (`statistics-review/leakage/leaky-feature`) it prints that test's checks, fully expanded. A built-in keyword gets one line saying what it is, and anything else gets the closest word or test id.
 
 ---
 

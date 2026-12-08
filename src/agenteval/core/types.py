@@ -22,6 +22,25 @@ EVENT_TYPES = (
 )
 
 
+@dataclass(frozen=True)
+class Missing:
+    """What a subject gives when the thing it names is not in the run (design 9.3).
+
+    Not an empty value: every matcher but `exists` makes the check an error on it.
+    """
+
+    what: str = ""  # what was looked for, such as "files → report.md"
+
+    def __bool__(self) -> bool:
+        return False
+
+    def __str__(self) -> str:
+        return f"{self.what} does not exist" if self.what else "it does not exist"
+
+
+MISSING = Missing()
+
+
 @dataclass
 class Step:
     """One event in the trace."""

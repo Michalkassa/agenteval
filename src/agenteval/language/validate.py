@@ -15,7 +15,7 @@ from agenteval.core.types import Test
 from agenteval.errors import LoadError, Location, Problem, did_you_mean, format_problems, suggest
 from agenteval.language.expander import definition_problems, flatten_group
 from agenteval.language.grammar import FILE_KINDS
-from agenteval.language.libraries import Word
+from agenteval.language.libraries import Vocabulary, Word, resolve_use
 from agenteval.language.loader import (
     LoadedFile,
     Reference,
@@ -26,7 +26,14 @@ from agenteval.language.loader import (
 )
 from agenteval.language.schema import DefineFile, GroupSpec, WorkflowFile
 
-__all__ = ["check_tool_names", "discover", "format_problems", "run_examples", "validate"]
+__all__ = [
+    "check_tool_names",
+    "discover",
+    "format_problems",
+    "project_words",
+    "run_examples",
+    "validate",
+]
 
 _EXTENSIONS = (".yaml", ".yml")
 # Folders never searched for files: tools' own folders, not the project's.
@@ -199,6 +206,25 @@ def _target(name: str | None, kind: str, owner: LoadedFile, project: Path) -> Pa
     where = Location(file=owner.path, line=1, column=1, field="")
     path, _ = resolve(Reference(where, kind, name, kind), project)
     return path.resolve() if path is not None else None
+
+
+def project_words(project: Path | None = None) -> tuple[Vocabulary, list[Test]]:
+    """Every word in the project (`std` and every library found) and every test.
+
+    For `agenteval explain`. A word two libraries both define keeps the first, in
+    path order, after `std`.
+    """
+    project = (project or Path.cwd()).resolve()
+    loaded, _ = load_reachable(discover(project), project)
+    libraries = sorted(f.path for f in loaded.values() if isinstance(f.model, DefineFile))
+    entries = ["std", *(_shown(path, project) for path in libraries)]
+    nowhere = Location(file=project, line=1, column=1, field="")
+    vocab, _ = resolve_use(entries, lambda _: nowhere, project, loaded)
+    tests: list[Test] = []
+    for file in loaded.values():
+        if isinstance(file.model, GroupSpec):
+            tests += flatten_group(file, project, loaded)[0]
+    return vocab, tests
 
 
 def run_examples(define_file: Path) -> list[Problem]:
