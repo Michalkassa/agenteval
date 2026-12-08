@@ -9,10 +9,13 @@ pass or a fail.
 
 from __future__ import annotations
 
+import json
 import math
 import re
 from collections.abc import Callable
 from dataclasses import dataclass
+from itertools import pairwise
+from pathlib import Path
 from typing import Any
 
 from agenteval.core.types import Missing
@@ -469,5 +472,234 @@ def _count(n: int, noun: str) -> str:
     return f"{n} {noun}" + ("" if n == 1 else "s")
 
 
-# Still to come: membership, lists, each-item, structure, change and comparison
-# families (#23 and later). `judge` and `similar_to` go to JudgeService.
+# Membership.
+
+
+@matcher("one_of")
+def _one_of(actual: Any, expected: Any, modifiers: dict[str, Any]) -> MatchResult:
+    if not isinstance(expected, list) or not expected:
+        return error("'one_of' needs a list of options, one per line starting with '- '")
+    fold = _fold(modifiers)
+    ok = any(_same(actual, option, fold) for option in expected)
+    listed = ", ".join(_shown(o) for o in expected)
+    return verdict(
+        ok, f"{_shown(actual)} is one of {listed}", f"{_shown(actual)} is not one of {listed}"
+    )
+
+
+@matcher("in")
+def _in(actual: Any, expected: Any, modifiers: dict[str, Any]) -> MatchResult:
+    """The value is an item of a list, or appears in a text."""
+    if isinstance(expected, list):
+        return _one_of(actual, expected, modifiers)
+    haystack = _text(expected)
+    needle = _text(actual)
+    if haystack is None:
+        return error(f"'in' needs a list or text, not {_shown(expected)}")
+    if needle is None:
+        return error(f"'in' on text needs text, but the value is {_a(_kind(actual))}")
+    fold = _fold(modifiers)
+    ok = fold(needle) in fold(haystack)
+    return verdict(
+        ok,
+        f"{_shown(needle)} is in {_shown(haystack)}",
+        f"{_shown(needle)} is not in {_shown(haystack)}",
+    )
+
+
+def _subset(name: str, actual_inside: bool) -> MatcherFn:
+    def match(actual: Any, expected: Any, modifiers: dict[str, Any]) -> MatchResult:
+        if not isinstance(expected, list):
+            return error(f"'{name}' needs a list of values, one per line starting with '- '")
+        if not isinstance(actual, list):
+            return error(f"'{name}' needs a list, but the value is {_a(_kind(actual))}")
+        fold = _fold(modifiers)
+        inner, outer = (actual, expected) if actual_inside else (expected, actual)
+        left_out = [item for item in inner if not any(_same(item, o, fold) for o in outer)]
+        listed = ", ".join(_shown(i) for i in left_out)
+        if actual_inside:
+            return verdict(
+                not left_out, f"every item is among {len(expected)}", f"{listed} not allowed"
+            )
+        return verdict(not left_out, f"has all {len(expected)}", f"missing {listed}")
+
+    return match
+
+
+matcher("subset_of")(_subset("subset_of", actual_inside=True))
+matcher("superset_of")(_subset("superset_of", actual_inside=False))
+
+
+# Lists. `count` and `length` are transforms (`count: 3` is `count: equals: 3`).
+
+
+@matcher("has")
+def _has(actual: Any, expected: Any, modifiers: dict[str, Any]) -> MatchResult:
+    """Some item of the list has these fields, with these values (or passing these checks)."""
+    if not isinstance(expected, dict) or not expected:
+        return error("'has' needs the fields an item must have, indented below it")
+    if not isinstance(actual, list):
+        return error(f"'has' needs a list, but the value is {_a(_kind(actual))}")
+    spec = {k: v if isinstance(v, dict) else {"equals": v} for k, v in expected.items()}
+    if modifiers.get("case_sensitive") is False:
+        spec = {k: {**v, "case_sensitive": False} for k, v in spec.items()}
+    for item in actual:
+        if not isinstance(item, dict) or any(k not in item for k in spec):
+            continue  # an item without these fields is not the one
+        result = match_all(item, spec)
+        if result.error:
+            return result
+        if result.passed:
+            return passed(f"has an item with {_fields(expected)}")
+    return failed(f"no item has {_fields(expected)}")
+
+
+ORDERS = {True: "ascending", "ascending": "ascending", "descending": "descending", False: None}
+
+
+@matcher("sorted")
+def _sorted(actual: Any, expected: Any, modifiers: dict[str, Any]) -> MatchResult:
+    """`true` or `ascending`, `descending`, or `false` for a list that is not sorted."""
+    if expected not in ORDERS:
+        return error(f"'sorted' takes true, false, ascending or descending, not {_shown(expected)}")
+    if not isinstance(actual, list):
+        return error(f"'sorted' needs a list, but the value is {_a(_kind(actual))}")
+    keys = [_number(item) if _number(item) is not None else item for item in actual]
+    if not (all(isinstance(k, float) for k in keys) or all(isinstance(k, str) for k in keys)):
+        return error("'sorted' needs a list of all numbers or all text")
+    order = ORDERS[expected] or "ascending"
+    pairs = list(pairwise(keys))
+    if order == "ascending":
+        bad = next((i for i, (a, b) in enumerate(pairs) if a > b), None)  # type: ignore[operator]
+    else:
+        bad = next((i for i, (a, b) in enumerate(pairs) if a < b), None)  # type: ignore[operator]
+    is_sorted = bad is None
+    where = "" if bad is None else f": {_shown(actual[bad])} comes before {_shown(actual[bad + 1])}"
+    if expected is False:
+        return verdict(not is_sorted, "is not sorted", "is sorted")
+    return verdict(is_sorted, f"is sorted {order}", f"is not sorted {order}{where}")
+
+
+@matcher("unique")
+def _unique(actual: Any, expected: Any, modifiers: dict[str, Any]) -> MatchResult:
+    wrong = _yes_no("unique", expected)
+    if wrong is not None:
+        return wrong
+    if not isinstance(actual, list):
+        return error(f"'unique' needs a list, but the value is {_a(_kind(actual))}")
+    fold = _fold(modifiers)
+    seen: list[Any] = []
+    repeated = None
+    for item in actual:
+        if any(_same(item, s, fold) for s in seen):
+            repeated = item
+            break
+        seen.append(item)
+    if expected:
+        return verdict(
+            repeated is None, "has no repeats", f"{_shown(repeated)} appears more than once"
+        )
+    return verdict(repeated is not None, f"{_shown(repeated)} repeats", "has no repeats")
+
+
+# Each item.
+
+
+def _each_item(name: str) -> MatcherFn:
+    def match(actual: Any, expected: Any, modifiers: dict[str, Any]) -> MatchResult:
+        if isinstance(actual, dict):  # a map's values, such as the files a glob matched
+            items = [(str(k), v) for k, v in actual.items()]
+        elif isinstance(actual, list):
+            items = [(f"item {n}", v) for n, v in enumerate(actual, start=1)]
+        else:
+            return error(f"'{name}' needs a list or a map, but the value is {_a(_kind(actual))}")
+        spec = expected if isinstance(expected, dict) else {"equals": expected}
+        results = [(label, match_all(item, spec)) for label, item in items]
+        broken = [(label, r) for label, r in results if r.error]
+        if broken:
+            label, r = broken[0]
+            return error(f"{label}: {r.explanation}")
+        passing = [label for label, r in results if r.passed]
+        failing = [(label, r) for label, r in results if not r.passed]
+        if name == "each":
+            if failing:
+                label, r = failing[0]
+                return failed(f"{label}: {r.explanation}")
+            return passed(f"all {_count(len(items), 'item')} pass")
+        if name == "some":
+            return verdict(
+                bool(passing),
+                f"{passing[0] if passing else ''} passes",
+                f"none of {_count(len(items), 'item')} pass",
+            )
+        return verdict(
+            not passing,
+            f"none of {_count(len(items), 'item')} pass",
+            f"{passing[0] if passing else ''} passes, but should not",
+        )
+
+    return match
+
+
+matcher("each")(_each_item("each"))
+matcher("some")(_each_item("some"))
+matcher("no")(_each_item("no"))
+
+
+# Structure.
+
+
+@matcher("keys")
+def _keys(actual: Any, expected: Any, modifiers: dict[str, Any]) -> MatchResult:
+    """A list: the map has at least these keys. Matchers: they check the list of keys."""
+    if not isinstance(actual, dict):
+        return error(f"'keys' needs a map, but the value is {_a(_kind(actual))}")
+    if isinstance(expected, dict):
+        inner = match_all(list(actual), expected)
+        return MatchResult(inner.passed, inner.value, f"keys: {inner.explanation}")
+    if not isinstance(expected, list) or not expected:
+        return error("'keys' needs a list of keys, or matchers indented below it")
+    missing = [k for k in expected if k not in actual]
+    listed = ", ".join(_shown(k) for k in missing)
+    return verdict(
+        not missing, f"has keys {', '.join(_shown(k) for k in expected)}", f"has no key {listed}"
+    )
+
+
+@matcher("schema")
+def _schema(actual: Any, expected: Any, modifiers: dict[str, Any]) -> MatchResult:
+    """The value follows a JSON Schema: a file (from the project folder), or one written in place."""
+    import jsonschema
+
+    if isinstance(expected, str):
+        path = Path(expected)
+        try:
+            schema = json.loads(path.read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            return error(f"the schema file {expected!r} does not exist")
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError) as e:
+            return error(f"the schema file {expected!r} could not be read: {e}")
+    elif isinstance(expected, dict):
+        schema = expected
+    else:
+        return error(f"'schema' needs a JSON Schema file or a schema, not {_shown(expected)}")
+    validator_class = jsonschema.validators.validator_for(schema)
+    try:
+        validator_class.check_schema(schema)
+    except jsonschema.SchemaError as e:
+        return error(f"the schema is not valid JSON Schema: {e.message}")
+    problems = sorted(validator_class(schema).iter_errors(actual), key=lambda e: list(e.path))
+    if not problems:
+        return passed("follows the schema")
+    first = problems[0]
+    where = "/".join(str(p) for p in first.path) or "the value"
+    more = f" (and {_count(len(problems) - 1, 'more problem')})" if len(problems) > 1 else ""
+    return failed(f"does not follow the schema: {where}: {first.message}{more}")
+
+
+def _fields(spec: dict[str, Any]) -> str:
+    return ", ".join(f"{k}: {_shown(v)}" for k, v in spec.items())
+
+
+# Still to come: found_in, change and comparison families (#24).
+# `judge` and `similar_to` go to JudgeService (#53, #55).
