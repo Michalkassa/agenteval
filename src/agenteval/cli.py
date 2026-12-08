@@ -55,8 +55,19 @@ def new(kind: str, name: str) -> None:
 
 @app.command()
 def validate(paths: Annotated[list[Path] | None, typer.Argument()] = None) -> None:
-    """Check every file, tool names and each definition's examples."""
-    _todo("validate")
+    """Check every file, tool names and each definition's examples.
+
+    With no paths, every agenteval file in the working folder is checked, with every
+    file it reaches. Exits 1 if there are problems.
+    """
+    from agenteval.language.validate import format_problems
+    from agenteval.language.validate import validate as check
+
+    problems, files = check(paths or [])
+    if problems:
+        typer.echo(format_problems(problems))
+        raise typer.Exit(1)
+    typer.echo(f"No problems in {files} {'file' if files == 1 else 'files'}.")
 
 
 @app.command()

@@ -834,6 +834,7 @@ tools:
   read_file: fs_read
   run_python: python_exec
   update_model: model_store.save
+  delete_file: fs_delete
   ask_user: ask_user
 config:
   base_url: http://localhost:8000/v1
@@ -1083,6 +1084,8 @@ checks/statistics.yaml:38:5  define.flags_leak.examples.fail
   traces/leak-ignored.json passed, but it is listed under fail. The check may be too loose.
 3 problems in 2 files.
 ```
+
+`agenteval validate` checks the files named, every agenteval file in the folders named, or, with nothing named, every agenteval file in the project folder; then every file those reach (6.2). Hidden folders, `node_modules` and virtual environments are skipped, and so is a YAML file whose first key is not a kind of file nor close to one, since it belongs to another tool. Every suite is expanded, and each tool a check names (`tool:` in an event pattern, or `name:` under `tools` → `where`) must be in the `tools` of every agent the test runs with: its own `agent`, or else the agent and control agents of each workflow that runs the suite. It exits with 1 when there are problems and 0 otherwise.
 
 Problems are sorted by file and line, and all of them are reported in one run rather than stopping at the first. A misspelt keyword gets the closest keyword allowed at that place (or the list of allowed ones); a misspelt word gets the closest word in scope and the file that defines it; a value with the wrong form (an `entry`, a `deadline`) gets an example of the right one.
 
