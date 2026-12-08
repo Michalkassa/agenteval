@@ -8,10 +8,11 @@ from typing import Annotated, Any
 import typer
 
 from agenteval import __version__
+from agenteval.language.grammar import FILE_KINDS
+from agenteval.language.schema.project import PROJECT_FILE
 
 app = typer.Typer(help="agenteval: evaluate any AI agent.", no_args_is_help=True)
 
-FILE_KINDS = ("group", "define", "agent", "user", "workflow")
 TEMPLATES = Path(__file__).parent / "templates"
 
 
@@ -51,7 +52,7 @@ def new(kind: str, name: str) -> None:
     """Write a commented starter file."""
     if kind not in FILE_KINDS:
         raise typer.BadParameter(f"kind must be one of {', '.join(FILE_KINDS)}")
-    target = Path(f"{name}.yaml")
+    target = Path(PROJECT_FILE) if kind == "project" else Path(f"{name}.yaml")
     if target.exists():
         typer.echo(f"{target} already exists", err=True)
         raise typer.Exit(1)
