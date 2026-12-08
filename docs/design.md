@@ -887,7 +887,7 @@ One row per check: how often it passed, failed and errored, across real runs and
 
 ### 9.5 The run record
 
-Every run stores the agent's commit, model name, config, adapter version, seed and the framework version, shown in the report.
+Every run stores the agent's commit, model name, config, adapter version, seed and the framework version, shown in the report. The commit is read from the agent's repository (`agent_root`) and ends in `+dirty` when tracked files have uncommitted changes. It is empty when the agent isn't in a git repository. The model is the config's `model`.
 
 Results are kept on disk and never overwritten. Each `agenteval run` writes a new folder, `results/<date>-<time>-<workflow>/`, with `-2` added if that name is taken. In it:
 - `runs.jsonl` has one line per run: the test, setting, repeat, run record, state and scores.
