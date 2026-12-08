@@ -219,6 +219,8 @@ The first key of a file says what it is.
 | `user:` | Who plays the human | `users/scripted-modeller.yaml` |
 | `workflow:` | When to run and what must pass | `workflows/nightly.yaml` |
 
+Files name each other by path from the project folder, the folder agenteval runs in, never from the file's own folder. The `.yaml` extension may be left out: `agent: agents/meta-statistician`. Starting from a workflow, the loader follows `agent`, `user`, `run`, `controls` and, in groups and tests, `use`, `agent` and `user`. It loads each file once, however often it is reached. A missing file is reported where it is named, with the closest existing name, and a reference to the wrong kind of file (a group where an agent is needed) is an error.
+
 ### 6.3 Three layers
 
 | Layer | You write | Example |

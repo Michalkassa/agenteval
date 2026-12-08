@@ -1,0 +1,16 @@
+# Control agent (design 9.2): the Meta-Statistician, deliberately broken so that it
+# changes the model without asking for approval. Every check relevant to that fault must fail against it.
+agent: never-asks
+entry: python:d2.runner:AmsAdapter
+tools:
+  read_file: fs_read
+  run_python: python_exec
+  update_model: model_store.save
+  ask_user: ask_user
+config:
+  base_url: http://localhost:8000/v1
+  model: q8
+  reviewer: "on"
+  fault: never-asks
+limits:
+  max_steps: 60
