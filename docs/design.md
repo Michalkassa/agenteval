@@ -817,6 +817,8 @@ Agents are not deterministic, so one run proves little.
 
 Repeat *i* of a test uses the same seed in every `vary` setting, so comparisons are paired.
 
+**The plan.** A workflow makes one run per test, per `vary` combination, per repeat; `vary` is multiplied out in the order written, and `--vary agent.config.model=q4` pins one setting (or adds one the workflow does not vary). Each control agent then runs every chosen test once, with the agent's own settings. Held-out tests are left out unless `--held-out` is given. `--tests` picks tests by whole names in their id: `spots-leak`, `leakage/spots-leak`, or the group `leakage`; a name that picks nothing is an error with the closest name. `--tags` keeps tests with any of the tags. Smoke tests run in every setting, `smoke` → `repeats` times each, before the rest, and may not be held out. The expected review load is each run's `sample` share (from the test, then the workflow, then 0.1), added up and rounded up; runs listed in `always`, such as failed ones, come on top.
+
 **The report contains:** a summary per setting; results by dimension and group; dev and held-out side by side; comparison with a baseline run; cost and speed; judge–human agreement (unconfirmed metrics marked); coverage; control results; the held-out log; the run record; and failure examples, the worst runs with each check's explanation and a link to the trace (`agenteval replay`).
 
 ---
