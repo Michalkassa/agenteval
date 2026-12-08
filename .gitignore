@@ -10,4 +10,5 @@ build/
 
 # agenteval run output
 results/
+!src/agenteval/templates/init/results/
 .agenteval/

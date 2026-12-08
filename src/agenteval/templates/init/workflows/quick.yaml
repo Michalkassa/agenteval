@@ -1,0 +1,7 @@
+workflow: quick
+when:
+  manual: true
+agent: agents/NAME
+user: users/scripted
+run: suites/smoke
+repeats: 1

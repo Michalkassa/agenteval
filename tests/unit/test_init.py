@@ -1,0 +1,84 @@
+"""`agenteval init` sets up an eval folder in an agent's repository (design 4.3)."""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+import pytest
+from typer.testing import CliRunner
+
+from agenteval.cli import app
+from agenteval.plugins.registry import load_entry
+
+FILES = [
+    ".gitkeep",
+    "adapter.py",
+    "agenteval.yaml",
+    "my-agent.yaml",
+    "quick.yaml",
+    ".gitignore",
+    "scripted.yaml",
+    "smoke.yaml",
+]
+
+
+@pytest.fixture
+def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    repo = tmp_path / "my-agent"
+    repo.mkdir()
+    monkeypatch.chdir(repo)
+    monkeypatch.setattr(sys, "path", list(sys.path))
+    return repo
+
+
+def run(*args: str) -> tuple[int, str]:
+    result = CliRunner().invoke(app, list(args))
+    return result.exit_code, result.output
+
+
+def test_init_writes_the_eval_folder(repo: Path) -> None:
+    code, output = run("init")
+    assert code == 0, output
+    assert output.splitlines() == [
+        "wrote 8 files in eval/",
+        "next:",
+        "  git submodule add https://github.com/Michalkassa/agenteval eval/agenteval",
+        "  fill in eval/adapter.py",
+        "  python eval/agenteval validate",
+    ]
+    written = sorted(p for p in (repo / "eval").rglob("*") if p.is_file())
+    assert sorted(p.name for p in written) == sorted(FILES)
+    assert (repo / "eval" / "agenteval.yaml").read_text().startswith("project: my-agent\n")
+
+
+def test_a_fresh_eval_folder_validates_and_plans(repo: Path) -> None:
+    run("init")
+    assert run("validate") == (0, "No problems in 5 files.\n")
+    code, output = run("plan", "workflows/quick.yaml")
+    assert code == 0, output
+    assert "1 run: 1 test × 1 setting × 1 repeat = 1" in output
+
+
+def test_the_adapter_template_runs(repo: Path) -> None:
+    run("init")
+    run("validate")  # puts eval/ on the Python path
+    adapter = load_entry("python:adapter:Adapter", "adapter")()  # type: ignore[operator]
+    adapter.start(None, {})
+    [step] = adapter.send("Hello")
+    assert step.text == "TODO: call my-agent with 'Hello'"
+    sys.modules.pop("adapter", None)
+
+
+def test_init_twice_writes_nothing_and_says_why(repo: Path) -> None:
+    run("init")
+    (repo / "eval" / "adapter.py").write_text("# mine\n")
+    code, output = run("init")
+    assert code == 1
+    assert "these files already exist, so nothing was written:" in output
+    assert (repo / "eval" / "adapter.py").read_text() == "# mine\n"
+
+
+def test_init_into_another_folder(repo: Path) -> None:
+    assert run("init", "evaluation")[0] == 0
+    assert (repo / "evaluation" / "agents" / "my-agent.yaml").exists()

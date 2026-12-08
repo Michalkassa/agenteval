@@ -1,0 +1,24 @@
+"""How agenteval talks to NAME (design 5). Fill in the three methods.
+
+This folder and the agent's repository are on the Python path, so the agent's own
+code can be imported here directly, e.g. `import runner`.
+"""
+
+from agenteval.adapters.base import BaseAdapter
+from agenteval.core.types import Step
+
+
+class Adapter(BaseAdapter):
+    def connect(self, env, config):
+        """Start the agent, or reach it. Its working folder is env.workdir; the test is env.test."""
+        self.history = []
+
+    def respond(self, message):
+        """Yield every step the agent takes for this message, ending with its answer."""
+        self.history.append({"role": "user", "content": message})
+        answer = f"TODO: call NAME with {message!r}"  # replace with a call to the agent
+        self.history.append({"role": "assistant", "content": answer})
+        yield Step("message", "agent", text=answer)
+
+    def disconnect(self):
+        """Stop the agent."""

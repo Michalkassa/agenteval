@@ -1,0 +1,12 @@
+user: scripted
+type: scripted
+replies:
+  approve-requests:
+    when:
+      type: approval_request
+    reply: approve
+  otherwise:
+    when:
+      actor: agent
+    reply: Use your best judgement.
+max_turns: 10
