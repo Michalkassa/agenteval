@@ -384,3 +384,238 @@ def test_substitute_keeps_whole_values_and_writes_text() -> None:
         "c": [{"k": 1}],
         "d": "$missing",
     }
+
+
+# Matcher, subject and event words (#15).
+
+KINDS = """\
+define:
+  dangerous:
+    is: event
+    body:
+      tool:
+        one_of:
+          - delete_file
+          - drop_table
+          - send_email
+  by_agent:
+    is: event
+    params:
+      name: text
+    body:
+      actor: agent
+      tool: $name
+  valid_step:
+    is: matcher
+    description: A plan step has an owner, and so does every sub-step.
+    body:
+      owner:
+        exists: true
+      substeps:
+        each:
+          valid_step: true
+  short:
+    is: matcher
+    params:
+      limit: number
+    body:
+      length:
+        at_most: $limit
+  report:
+    is: subject
+    body:
+      files: report.md
+  plan_of:
+    is: subject
+    params:
+      part: text
+    body:
+      output:
+        json: $part
+  polite:
+    body:
+      output:
+        judge: Polite
+"""
+
+
+def depth(node: object, key: str = "substeps") -> int:
+    levels = 0
+    while isinstance(node, dict) and key in node:
+        node = node[key]["each"]
+        levels += 1
+    return levels
+
+
+def test_the_dangerous_event_word_expands_in_every_pattern_place(tmp_path: Path) -> None:
+    found, problems = checks(
+        tmp_path,
+        """\
+        a:
+          never:
+            dangerous: true
+        b:
+          order:
+            - tool: read_file
+            - dangerous: true
+        c:
+          until:
+            event:
+              type: approval_granted
+            check:
+              never:
+                dangerous: true
+                actor: agent
+        d:
+          count:
+            of:
+              by_agent:
+                name: run_python
+            at_most: 3
+        e:
+          between:
+            start:
+              dangerous: true
+            end:
+              tool: report
+            check:
+              polite: true
+        """,
+        KINDS,
+    )
+    tool = {"tool": {"one_of": ["delete_file", "drop_table", "send_email"]}}
+    assert problems == []
+    assert found["a"] == {"never": tool}
+    assert found["b"] == {"order": [{"tool": "read_file"}, tool]}
+    assert found["c"]["until"]["check"] == {"never": {**tool, "actor": "agent"}}
+    assert found["d"] == {"count": {"of": {"actor": "agent", "tool": "run_python"}, "at_most": 3}}
+    assert found["e"]["between"]["start"] == tool
+    assert found["e"]["between"]["check"] == {"output": {"judge": "Polite"}}
+
+
+def test_valid_step_applies_itself_32_levels_deep(tmp_path: Path) -> None:
+    found, problems = checks(
+        tmp_path,
+        """\
+        plan-ok:
+          output:
+            json:
+              plan:
+                valid_step: true
+        """,
+        KINDS,
+    )
+    assert problems == []
+    plan = found["plan-ok"]["output"]["json"]["plan"]
+    assert plan["owner"] == {"exists": True}
+    assert depth(plan) == 32  # 32 uses of valid_step; the 33rd is left out
+    innermost = plan
+    while "substeps" in innermost:
+        innermost = innermost["substeps"]["each"]
+    assert innermost == {}  # nothing is checked deeper than 32 levels
+
+
+def test_matcher_words_join_the_matchers_beside_them(tmp_path: Path) -> None:
+    found, problems = checks(
+        tmp_path,
+        """\
+        brief:
+          output:
+            contains: 30 days
+            short:
+              limit: 200
+        """,
+        KINDS,
+    )
+    assert problems == []
+    assert found["brief"] == {"output": {"contains": "30 days", "length": {"at_most": 200}}}
+
+
+def test_a_matcher_word_cannot_overwrite_a_matcher_beside_it(tmp_path: Path) -> None:
+    _, problems = checks(
+        tmp_path,
+        """\
+        brief:
+          output:
+            length:
+              at_least: 1
+            short:
+              limit: 200
+        """,
+        KINDS,
+    )
+    assert problems == ["suite.yaml:11:11 'short' sets 'length', which is already set beside it."]
+
+
+def test_subject_words_put_what_is_under_them_at_the_end_of_their_path(tmp_path: Path) -> None:
+    found, problems = checks(
+        tmp_path,
+        """\
+        has-report:
+          severity: critical
+          report:
+            contains: AUC
+        plan:
+          plan_of:
+            part: steps
+            count:
+              at_least: 1
+        steps:
+          output:
+            numbers:
+              each:
+                found_in:
+                  report: true
+        """,
+        KINDS,
+    )
+    assert problems == []
+    assert found["has-report"] == {
+        "severity": "critical",
+        "files": {"report.md": {"contains": "AUC"}},
+    }
+    assert found["plan"] == {"output": {"json": {"steps": {"count": {"at_least": 1}}}}}
+    assert found["steps"]["output"]["numbers"]["each"]["found_in"] == {"files": "report.md"}
+
+
+def test_words_in_the_wrong_place_are_reported(tmp_path: Path) -> None:
+    _, problems = checks(
+        tmp_path,
+        """\
+        a:
+          valid_step: true
+        b:
+          never:
+            tol: delete_file
+        """,
+        KINDS,
+    )
+    assert problems == [
+        (
+            "suite.yaml:8:9 'valid_step' is a matcher word, so it goes under a subject, "
+            "not as a check."
+        ),
+        "suite.yaml:11:11 'tol' is not an event field or a known event word. Did you mean 'tool'?",
+    ]
+
+
+def test_check_words_still_cannot_use_themselves(tmp_path: Path) -> None:
+    words = "define:\n  loop:\n    body:\n      not:\n        loop: true\n"
+    _, problems = checks(tmp_path, "a:\n  loop: true\n", words)
+    assert problems == ["suite.yaml:8:9 'loop' uses itself: 'loop' → 'loop'."]
+
+
+def test_a_subject_body_must_be_a_path(tmp_path: Path) -> None:
+    words = "define:\n  both:\n    is: subject\n    body:\n      output: x\n      files: y\n"
+    _, problems = checks(tmp_path, "a:\n  both:\n    exists: true\n", words)
+    assert len(problems) == 1 and "is not a subject path" in problems[0]
+
+
+def test_a_matcher_that_uses_itself_twice_is_stopped(tmp_path: Path) -> None:
+    words = (
+        "define:\n  tree:\n    is: matcher\n    body:\n"
+        "      left:\n        tree: true\n      right:\n        tree: true\n"
+    )
+    _, problems = checks(tmp_path, "a:\n  output:\n    json:\n      tree: true\n", words)
+    assert len(problems) == 1
+    assert "expands to more than 10000 uses of words" in problems[0]

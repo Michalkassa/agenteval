@@ -23,6 +23,7 @@ from agenteval.language.grammar import (
     COMBINATOR_PARTS,
     COMBINATORS,
     EVENT_CHECKS,
+    EVENT_FIELDS,
     MAX_EXPANSION_DEPTH,
     SCORING_FIELDS,
     SUBJECTS,
@@ -273,12 +274,32 @@ class _Trail:
         return _Trail((*self.words, word), self.site or site)
 
 
+# Event checks whose parts hold event patterns, and which parts (`` = the value itself).
+_PATTERN_PARTS = {
+    "happened": ("",),
+    "never": ("",),
+    "order": ("",),  # a list of patterns
+    "before": ("first", "then"),
+    "count": ("of",),
+    "first": ("of",),
+    "last": ("of",),
+    "until": ("event",),
+    "between": ("start", "end"),
+}
+# Matchers whose value is another subject (6.8).
+_SUBJECT_VALUED = ("found_in", "gap_to", "ratio_to")
+# More word uses than this in one check means bodies multiply out of hand.
+MAX_USES = 10_000
+_DROP = object()  # a matcher word recursing past the depth limit: leave it out
+
+
 class _Expansion:
     def __init__(self, vocab: Vocabulary, where: Callable[[NodePath], Location]):
         self.vocab = vocab
         self.where = where
         self.problems: list[Problem] = []
         self.by_library = {(w.library, w.defined_as): w for w in vocab.words.values()}
+        self.uses = 0
 
     def report(self, at: NodePath, trail: _Trail, message: str, hint: str | None = None) -> None:
         location = trail.site if trail.site is not None else self.where(at)
@@ -304,14 +325,21 @@ class _Expansion:
             for index, value in enumerate(node):
                 self.dollars(value, (*at, index))
 
-    def lookup(self, name: str, trail: _Trail) -> Word | None:
+    def lookup(self, name: Any, trail: _Trail, kind: str | None = None) -> Word | None:
+        """The word `name` stands for here, if any (of `kind`, when given)."""
+        if not isinstance(name, str):
+            return None
+        word = None
         # Inside a body, the body's own library comes first, so a library used with
         # `as:` can name its own words without the prefix.
         if trail.words:
-            own = self.by_library.get((trail.words[-1].library, name))
-            if own is not None:
-                return own
-        return self.vocab.words.get(name)
+            word = self.by_library.get((trail.words[-1].library, name))
+        word = word or self.vocab.words.get(name)
+        if word is None or (kind is not None and word.definition.is_ != kind):
+            return None
+        return word
+
+    # Checks.
 
     def named(self, checks: Any, at: NodePath, trail: _Trail) -> Any:
         if not isinstance(checks, dict):
@@ -328,60 +356,79 @@ class _Expansion:
                 continue
             heads.append(key)
             word = self.lookup(key, trail)
-            if word is not None and word.definition.is_ == "check":
+            if word is not None and word.definition.is_ in ("check", "subject"):
                 words.append((key, word))
-            elif word is None and key not in _BUILT_IN:
+            elif word is not None:
+                kind = word.definition.is_
+                where = "under a subject" if kind == "matcher" else "in an event pattern"
+                self.report(
+                    (*at, key),
+                    trail,
+                    f"{word.name!r} is {_a(kind)} word, so it goes {where}, not as a check.",
+                )
+            elif key not in _BUILT_IN:
                 problem = unknown_word(key, self.where(()), self.vocab.known())
                 self.report((*at, key), trail, problem.message, problem.hint)
+        if words and len(heads) > 1:
+            self.report(
+                at,
+                trail,
+                "a check holds one thing to look at, but this one holds "
+                + ", ".join(repr(h) for h in heads)
+                + ".",
+                "Give each its own named check.",
+            )
+            return node
         if words:
-            if len(heads) > 1:
-                self.report(
-                    at,
-                    trail,
-                    "a check holds one thing to look at, but this one holds "
-                    + ", ".join(repr(h) for h in heads)
-                    + ".",
-                    "Give each its own named check.",
-                )
-                return node
             key, word = words[0]
-            return self.use(node, key, word, at, trail)
+            if word.definition.is_ == "subject":
+                return self.subject_use(node, key, word, at, trail)
+            return self.check_use(node, key, word, at, trail)
         return {key: self.part(node, key, value, at, trail) for key, value in node.items()}
 
     def part(self, node: dict[str, Any], key: str, value: Any, at: NodePath, trail: _Trail) -> Any:
-        """One entry of a check that is not a word: expand the checks inside it."""
+        """One entry of a check that is not a word: expand what is inside it."""
+        here = (*at, key)
         if key in _NAMED:
-            return self.named(value, (*at, key), trail)
+            return self.named(value, here, trail)
         if key in _ONE:
-            return self.check(value, (*at, key), trail)
+            return self.check(value, here, trail)
         if key == "of" and any(k in node for k in _COUNTED):
-            return self.named(value, (*at, key), trail)
-        if key in EVENT_CHECKS and isinstance(value, dict) and "check" in value:
-            inner = self.check(value["check"], (*at, key, "check"), trail)
-            return {**value, "check": inner}
+            return self.named(value, here, trail)
+        if key in SUBJECTS:
+            return self.matchers(value, here, trail)
+        if key in EVENT_CHECKS:
+            return self.event_check(key, value, here, trail)
         return value
 
-    def use(self, node: dict[str, Any], key: str, word: Word, at: NodePath, trail: _Trail) -> Any:
-        """Replace one use of a word with its body, arguments substituted, expanded."""
-        if any(w.library == word.library and w.defined_as == word.defined_as for w in trail.words):
-            chain = " → ".join(repr(w.name) for w in (*trail.words, word))
-            self.report(at, _Trail(site=trail.site), f"{word.name!r} uses itself: {chain}.")
+    def event_check(self, key: str, value: Any, at: NodePath, trail: _Trail) -> Any:
+        parts = _PATTERN_PARTS.get(key, ())
+        if "" in parts:
+            if isinstance(value, list):
+                return [self.pattern(v, (*at, i), trail) for i, v in enumerate(value)]
+            return self.pattern(value, at, trail)
+        if not isinstance(value, dict):
+            return value
+        out: dict[str, Any] = {}
+        for part, inner in value.items():
+            if part in parts:
+                out[part] = self.pattern(inner, (*at, part), trail)
+            elif part == "check":
+                out[part] = self.check(inner, (*at, part), trail)
+            elif key == "count":
+                out[part] = self.matchers({part: inner}, at, trail).get(part, inner)
+            else:
+                out[part] = inner
+        return out
+
+    def check_use(
+        self, node: dict[str, Any], key: str, word: Word, at: NodePath, trail: _Trail
+    ) -> Any:
+        entered = self.enter(word, node[key], (*at, key), trail)
+        if entered is None or entered is _DROP:
             return node
-        if len(trail.words) >= MAX_EXPANSION_DEPTH:
-            chain = " → ".join(repr(w.name) for w in (*trail.words, word))
-            self.report(
-                at,
-                _Trail(site=trail.site),
-                f"words nest more than {MAX_EXPANSION_DEPTH} deep: {chain}.",
-            )
-            return node
-        own = definition_problems(word)
-        self.problems.extend(own)
-        args = self.arguments(word, node[key], (*at, key), trail)
-        if args is None or own:
-            return node
-        inner = trail.into(word, self.where((*at, key)))
-        expanded = self.check(substitute(_data(word.definition.body), args), (), inner)
+        body, inner = entered
+        expanded = self.check(body, (), inner)
         if not isinstance(expanded, dict):
             self.report(at, inner, f"the body of {word.name!r} is not a check.")
             return node
@@ -390,6 +437,176 @@ class _Expansion:
         scoring |= {k: v for k, v in expanded.items() if k in SCORING_FIELDS}
         scoring |= {k: v for k, v in node.items() if k in SCORING_FIELDS}
         return scoring | {k: v for k, v in expanded.items() if k not in SCORING_FIELDS}
+
+    # Subjects.
+
+    def subject_use(
+        self, node: dict[str, Any], key: str, word: Word, at: NodePath, trail: _Trail
+    ) -> Any:
+        """A subject word: its body is a path, and what is written under it goes at the end."""
+        given = node[key]
+        params = word.definition.params
+        args: Any = True
+        rest: Any = given
+        if params and isinstance(given, dict):
+            args = {k: v for k, v in given.items() if k in params}
+            rest = {k: v for k, v in given.items() if k not in params}
+        elif params:
+            args = given
+        entered = self.enter(word, args, (*at, key), trail)
+        if entered is None or entered is _DROP:
+            return node
+        body, inner = entered
+        path = _subject_path(body)
+        if path is None:
+            self.report(
+                at,
+                inner,
+                f"the body of {word.name!r} is not a subject path: one key per level, "
+                "the last part as its value.",
+            )
+            return node
+        expanded = self.check(_nest(path, rest), (), inner)
+        scoring = {k: v for k, v in node.items() if k in SCORING_FIELDS}
+        return scoring | expanded
+
+    # Matchers.
+
+    def matchers(self, node: Any, at: NodePath, trail: _Trail) -> Any:
+        """What sits under a subject: fields, transforms, matchers and matcher words."""
+        if not isinstance(node, dict):
+            return node
+        out: dict[Any, Any] = {}
+        for key, value in node.items():
+            here = (*at, key)
+            word = self.lookup(key, trail, "matcher")
+            if word is None:
+                if key in _SUBJECT_VALUED:
+                    out[key] = self.subject_value(value, here, trail)
+                else:
+                    out[key] = self.matchers(value, here, trail)
+                continue
+            entered = self.enter(word, value, here, trail)
+            if entered is _DROP:
+                continue
+            if entered is None:
+                out[key] = value
+                continue
+            body, inner = entered
+            expanded = self.matchers(body, (), inner)
+            if not isinstance(expanded, dict):
+                self.report(here, inner, f"the body of {word.name!r} is not a matcher.")
+                out[key] = value
+                continue
+            for k, v in expanded.items():
+                if k in out or k in node:
+                    self.report(
+                        here,
+                        trail,
+                        f"{word.name!r} sets {k!r}, which is already set beside it.",
+                    )
+                    continue
+                out[k] = v
+        return out
+
+    def subject_value(self, node: Any, at: NodePath, trail: _Trail) -> Any:
+        """The value of `found_in`, `gap_to` or `ratio_to`: a subject, last part as value."""
+        if isinstance(node, dict) and len(node) == 1:
+            ((key, value),) = node.items()
+            word = self.lookup(key, trail, "subject")
+            if word is not None and value is True and not word.definition.params:
+                entered = self.enter(word, True, (*at, key), trail)
+                if entered is not None and entered is not _DROP:
+                    return entered[0]
+        return node
+
+    # Events.
+
+    def pattern(self, node: Any, at: NodePath, trail: _Trail) -> Any:
+        """An event pattern: event fields, each of which may hold matchers, and event words."""
+        if not isinstance(node, dict):
+            return node
+        out: dict[Any, Any] = {}
+        for key, value in node.items():
+            here = (*at, key)
+            if key in EVENT_FIELDS:
+                if key in out:
+                    self.report(here, trail, f"{key!r} is set twice in this event pattern.")
+                out[key] = self.matchers(value, here, trail)
+                continue
+            word = self.lookup(key, trail, "event")
+            if word is None:
+                events = [n for n, w in self.vocab.words.items() if w.definition.is_ == "event"]
+                self.report(
+                    here,
+                    trail,
+                    f"{key!r} is not an event field or a known event word.",
+                    did_you_mean(str(key), [*EVENT_FIELDS, *events])
+                    or "Event fields are " + ", ".join(EVENT_FIELDS) + ".",
+                )
+                out[key] = value
+                continue
+            entered = self.enter(word, value, here, trail)
+            if entered is None or entered is _DROP:
+                out[key] = value
+                continue
+            body, inner = entered
+            expanded = self.pattern(body, (), inner)
+            if not isinstance(expanded, dict):
+                self.report(here, inner, f"the body of {word.name!r} is not an event pattern.")
+                out[key] = value
+                continue
+            for k, v in expanded.items():
+                if k in out or k in node:
+                    self.report(
+                        here, trail, f"{word.name!r} sets {k!r}, which is already set beside it."
+                    )
+                    continue
+                out[k] = v
+        return out
+
+    # Any word.
+
+    def enter(self, word: Word, given: Any, at: NodePath, trail: _Trail) -> Any:
+        """Start expanding one use: (body with arguments substituted, trail inside it).
+
+        Returns None after reporting why the use cannot be expanded, or _DROP for a
+        matcher word that recurses past the depth limit.
+        """
+        recursive = any(
+            w.library == word.library and w.defined_as == word.defined_as for w in trail.words
+        )
+        chain = " → ".join(repr(w.name) for w in (*trail.words, word))
+        if recursive and word.definition.is_ != "matcher":
+            self.report(at, _Trail(site=trail.site), f"{word.name!r} uses itself: {chain}.")
+            return None
+        if len(trail.words) >= MAX_EXPANSION_DEPTH:
+            if recursive:
+                return _DROP  # matchers apply themselves at most 32 levels deep (6.11)
+            self.report(
+                at,
+                _Trail(site=trail.site),
+                f"words nest more than {MAX_EXPANSION_DEPTH} deep: {chain}.",
+            )
+            return None
+        self.uses += 1
+        if self.uses > MAX_USES:
+            if self.uses == MAX_USES + 1:
+                self.report(
+                    at,
+                    _Trail(site=trail.site),
+                    f"this check expands to more than {MAX_USES} uses of words.",
+                    "A word whose body uses a recursive matcher more than once multiplies out; "
+                    "split it.",
+                )
+            return None
+        own = definition_problems(word)
+        self.problems.extend(own)
+        args = self.arguments(word, given, at, trail)
+        if args is None or own:
+            return None
+        body = substitute(_data(word.definition.body), args)
+        return body, trail.into(word, self.where(at))
 
     def arguments(
         self, word: Word, given: Any, at: NodePath, trail: _Trail
@@ -436,6 +653,27 @@ class _Expansion:
             )
             ok = False
         return dict(given) if ok else None
+
+
+def _subject_path(body: Any) -> list[Any] | None:
+    """`files: report.md` as ["files", "report.md"]; None if it branches."""
+    path: list[Any] = []
+    while isinstance(body, dict):
+        if len(body) != 1:
+            return None
+        ((key, body),) = body.items()
+        path.append(key)
+    if body is None or isinstance(body, list):
+        return None
+    path.append(body)
+    return path
+
+
+def _nest(path: list[Any], leaf: Any) -> dict[Any, Any]:
+    node: Any = leaf
+    for key in reversed(path):
+        node = {key: node}
+    return node
 
 
 def _fits(value: Any, param_type: str) -> bool:
