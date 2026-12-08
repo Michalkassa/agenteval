@@ -72,8 +72,48 @@ def validate(paths: Annotated[list[Path] | None, typer.Argument()] = None) -> No
 
 @app.command()
 def explain(word: str) -> None:
-    """Show what a word expands to, down to built-in grammar."""
-    _todo("explain")
+    """Show what a word, or a whole test, expands to, down to built-in grammar.
+
+    Words are those of `std` and of every library in the working folder. A test is
+    named by its id, such as `statistics-review/leakage/leaky-feature`.
+    """
+    from agenteval.errors import Location, _short_path, did_you_mean, format_problems, unknown_word
+    from agenteval.language.expander import built_in, format_settings
+    from agenteval.language.expander import explain as expand_word
+    from agenteval.language.validate import project_words
+
+    vocab, tests = project_words()
+    found = vocab.words.get(word)
+    if found is not None:
+        expansion, problems = expand_word(word, vocab)
+        definition = found.definition
+        typer.echo(f"{word}  ({_short_path(found.source)}, {definition.is_})")
+        if definition.description:
+            typer.echo(f"  {definition.description}")
+        if definition.params:
+            listed = ", ".join(f"{p} ({t})" for p, t in definition.params.items())
+            typer.echo(f"  params: {listed}")
+        typer.echo("")
+        typer.echo(format_settings({word: expansion}).rstrip("\n"))
+        if problems:
+            typer.echo("\n" + format_problems(problems))
+            raise typer.Exit(1)
+        return
+    by_id = {test.id: test for test in tests}
+    if word in by_id:
+        typer.echo(format_settings({word: by_id[word].checks}).rstrip("\n"))
+        return
+    known = built_in(word)
+    if known is not None:
+        typer.echo(known)
+        return
+    nowhere = Location(file=Path("."), line=1, column=1, field="")
+    problem = unknown_word(word, nowhere, vocab.known())
+    hint = problem.hint
+    if hint is None and "/" in word:
+        hint = did_you_mean(word, by_id)
+    typer.echo(problem.message + (f" {hint}" if hint else ""), err=True)
+    raise typer.Exit(1)
 
 
 @app.command()

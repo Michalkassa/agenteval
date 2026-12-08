@@ -94,6 +94,7 @@ def format_settings(settings: dict[str, dict[str, Any]]) -> str:
     yaml = YAML(typ="rt")  # round-trip mode keeps keys in the order written
     yaml.default_flow_style = False
     yaml.indent(mapping=2, sequence=4, offset=2)
+    yaml.width = 4096  # never fold a long line of text
     out = StringIO()
     yaml.dump(settings, out)
     return out.getvalue()
@@ -298,9 +299,16 @@ _DROP = object()  # a matcher word recursing past the depth limit: leave it out
 
 
 class _Expansion:
-    def __init__(self, vocab: Vocabulary, where: Callable[[NodePath], Location]):
+    def __init__(
+        self,
+        vocab: Vocabulary,
+        where: Callable[[NodePath], Location],
+        placeholders: bool = False,
+    ):
         self.vocab = vocab
         self.where = where
+        # For `explain`: arguments written `$name` stand for any value of their type.
+        self.placeholders = placeholders
         self.problems: list[Problem] = []
         self.by_library = {(w.library, w.defined_as): w for w in vocab.words.values()}
         self.uses = 0
@@ -641,7 +649,9 @@ class _Expansion:
                     did_you_mean(str(arg), params),
                 )
                 ok = False
-            elif not _fits(value, params[arg]):
+            elif not _fits(value, params[arg]) and not (
+                self.placeholders and isinstance(value, str) and _PARAM.fullmatch(value)
+            ):
                 self.report(
                     (*at, arg),
                     trail,
@@ -737,6 +747,62 @@ def _strings(node: Any) -> list[tuple[str, bool]]:
     return []
 
 
-def explain(word: str, vocab: Vocabulary) -> Any:
-    """Full expansion of one word down to built-in grammar (`agenteval explain`)."""
-    raise NotImplementedError
+def explain(word: str, vocab: Vocabulary) -> tuple[Any, list[Problem]]:
+    """Full expansion of one word down to built-in grammar (`agenteval explain`).
+
+    Each param stays as `$name`, standing for whatever is given. A check word
+    expands to a check, a matcher word to matchers, an event word to an event
+    pattern, and a subject word to its path with `...` where the matchers go.
+    Raises KeyError if `word` is not in `vocab`.
+    """
+    found = vocab.words[word]
+    params = found.definition.params
+    given: Any = {p: f"${p}" for p in params} if params else True
+    expansion = _Expansion(vocab, lambda _: found.location, placeholders=True)
+    trail = _Trail()
+    kind = found.definition.is_
+    result: Any
+    if kind == "check":
+        result = expansion.check({word: given}, (), trail)
+    elif kind == "matcher":
+        result = expansion.matchers({word: given}, (), trail)
+    elif kind == "event":
+        result = expansion.pattern({word: given}, (), trail)
+    else:
+        under = {**given, "...": None} if params else {"...": None}
+        result = expansion.check({word: under}, (), trail)
+        result = _dots(result)
+    return result, list(dict.fromkeys(expansion.problems))
+
+
+def _dots(node: Any) -> Any:
+    """Turn the `...: None` placeholder left by a subject word into a plain `...`."""
+    if isinstance(node, dict):
+        if node == {"...": None}:
+            return "..."
+        return {k: _dots(v) for k, v in node.items()}
+    return node
+
+
+def built_in(word: str) -> str | None:
+    """What a built-in keyword is, in one line, or None if it is not one."""
+    from agenteval.language import grammar
+
+    kinds = [
+        (grammar.SUBJECTS, "a subject: what a check looks at (design 6.7)"),
+        (grammar.TRANSFORMS, "a transform: reshapes a subject (design 6.7)"),
+        (grammar.COMBINATORS, "a combinator: combines named checks (design 6.9)"),
+        (grammar.EVENT_CHECKS, "an event check (design 6.10)"),
+        (grammar.EVENT_FIELDS, "an event field, in an event pattern (design 6.10)"),
+        (grammar.SCORING_FIELDS, "a scoring field, beside a check (design 6.12)"),
+        (grammar.MATCHER_MODIFIERS, "a matcher setting, beside a matcher (design 6.8)"),
+    ]
+    found = [what for words, what in kinds if word in words]
+    found += [
+        f"a {family.replace('_', ' ')} matcher (design 6.8)"
+        for family, words in grammar.MATCHERS.items()
+        if word in words
+    ]
+    if not found:
+        return None
+    return f"{word!r} is built into the language: " + "; also ".join(found) + "."

@@ -1068,6 +1068,8 @@ require:
 | `agenteval compare <a> <b>` | Paired comparison of two result sets, with significance |
 | `agenteval replay <run>` | Steps through one run's trace, message by message |
 
+`agenteval explain` knows the words of `std` and of every library in the project folder. For a word it prints where it is defined, its description and params, then its expansion down to built-in grammar, with each param left as `$name`; a subject word shows `...` where the matchers go. Given a test's id (`statistics-review/leakage/leaky-feature`) it prints that test's checks, fully expanded. A built-in keyword gets one line saying what it is, and anything else gets the closest word or test id.
+
 ---
 
 ## 13. Validation and error messages
