@@ -135,7 +135,7 @@ def flatten_group(
         at: NodePath,
         prefix: str,
         outer: dict[str, Any],
-        outer_checks: dict[str, Any],
+        outer_checks: dict[str, tuple[Any, Location]],
         outer_vocab: Vocabulary,
     ) -> None:
         vocab = outer_vocab
@@ -145,43 +145,47 @@ def flatten_group(
             )
             problems.extend(found)
         here = merge_down(outer, _settings(body, others))
-        checks = {**outer_checks, **_expand(body.expect, vocab, file, (*at, "expect"))}
+        checks = {**outer_checks, **_expand(body.expect, vocab, (*at, "expect"))}
         for name, child in body.tests.items():
             path = (*at, "tests", name)
             if isinstance(child, InnerGroup):
                 walk(child, path, f"{prefix}/{name}", here, checks, vocab)
                 continue
             settings = merge_down(here, _settings(child, others))
-            mine = _expand(child.expect, vocab, file, (*path, "expect"))
+            mine = _expand(child.expect, vocab, (*path, "expect"))
             tests.append(_test(f"{prefix}/{name}", child, settings, {**checks, **mine}))
 
     def _expand(
-        named: dict[str, Any] | None, vocab: Vocabulary, owner: LoadedFile, at: NodePath
-    ) -> dict[str, Any]:
+        named: dict[str, Any] | None, vocab: Vocabulary, at: NodePath
+    ) -> dict[str, tuple[Any, Location]]:
+        """Each named check, expanded, with where it is written."""
         if not named:
             return {}
-        expanded, found = expand_checks(named, vocab, lambda p: owner.locate((*at, *p)))
+        expanded, found = expand_checks(named, vocab, lambda p: file.locate((*at, *p)))
         problems.extend(found)
-        return expanded
+        return {name: (check, file.locate((*at, name))) for name, check in expanded.items()}
 
     walk(group, (), group.group, {}, {}, Vocabulary())
     return tests, problems
 
 
-def _test(test_id: str, spec: TestSpec, settings: dict[str, Any], checks: dict[str, Any]) -> Test:
+def _test(
+    test_id: str, spec: TestSpec, settings: dict[str, Any], checks: dict[str, tuple[Any, Location]]
+) -> Test:
     given = settings.get("input", {})
     return Test(
         id=test_id,
         message=given.get("message"),
         files=[Path(f) for f in given.get("files", [])],
         context=given.get("context", {}),
-        checks=checks,
+        checks={name: check for name, (check, _) in checks.items()},
         held_out=spec.held_out,
         tags=list(spec.tags or []),
         replace_tools=settings.get("replace_tools", {}),
         agent=settings.get("agent"),
         user=settings.get("user"),
         review=settings.get("review", {}),
+        sources={name: where for name, (_, where) in checks.items()},
     )
 
 

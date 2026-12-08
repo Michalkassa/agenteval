@@ -4,6 +4,7 @@ tools:
   read_file: fs_read
   run_python: python_exec
   update_model: model_store.save
+  delete_file: fs_delete
   ask_user: ask_user
 config:
   base_url: http://localhost:8000/v1

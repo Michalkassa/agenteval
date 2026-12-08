@@ -7,6 +7,8 @@ from enum import Enum
 from pathlib import Path
 from typing import Any
 
+from agenteval.errors import Location
+
 EVENT_TYPES = (
     "message",
     "tool_call",
@@ -77,6 +79,9 @@ class Test:
     agent: str | None = None
     user: str | None = None
     review: dict[str, Any] = field(default_factory=dict)
+    # Where each named check is written (in the test or one of its groups), for
+    # problems and reports that point back at the source.
+    sources: dict[str, Location] = field(default_factory=dict)
 
 
 @dataclass
