@@ -175,4 +175,5 @@ class Run:
     files: dict[str, bytes] = field(default_factory=dict)  # final files
     initial_files: dict[str, bytes] = field(default_factory=dict)  # for changed/unchanged
     state: dict[str, Any] = field(default_factory=dict)  # Environment.snapshot()
+    initial_state: dict[str, Any] = field(default_factory=dict)  # state as the run began
     scores: list[Score] = field(default_factory=list)

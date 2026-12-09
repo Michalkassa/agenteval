@@ -20,12 +20,20 @@ from __future__ import annotations
 
 import fnmatch
 from collections import defaultdict, deque
-from dataclasses import dataclass, fields
+from dataclasses import dataclass, fields, replace
 from typing import Any
 
 from agenteval.core.types import Missing, Run, Step
 from agenteval.errors import did_you_mean
-from agenteval.evaluation.matchers import READ_SUBJECT, MatchResult, combine, error, match_all
+from agenteval.evaluation.matchers import (
+    NO_START,
+    READ_SUBJECT,
+    MatchResult,
+    combine,
+    error,
+    match_all,
+    start_at,
+)
 from agenteval.language.grammar import ALL_MATCHERS, MATCHER_MODIFIERS, SUBJECTS, TRANSFORMS
 
 AGENT = "agent"  # the actor of the agent under test, as opposed to "user" or a sub-agent role
@@ -52,6 +60,12 @@ class Share:
     def speaker(self) -> str:
         """Whose messages are the answer: the role, or the main agent."""
         return self.role or AGENT
+
+    def at_start(self) -> Share:
+        """The same share as the run began: its starting files and state."""
+        return Share(
+            replace(self.run, files=self.run.initial_files, state=self.run.initial_state), self.role
+        )
 
     def path(self, *parts: str) -> str:
         """A subject path for explanations, such as `agent → reviewer → output`."""
@@ -109,7 +123,8 @@ def _check_one(share: Share, name: str, spec: Any) -> MatchResult:
                     _labelled(share.path("files"), match_all(files(share), {key: inner}))
                 )
             else:
-                result = match_all(file(share, key), inner)
+                with start_at(file(share.at_start(), key)):
+                    result = match_all(file(share, key), inner)
                 results.append(_labelled(share.path("files", key), result))
         return combine(results)
     if name == "agent" and isinstance(spec, dict):
@@ -117,7 +132,9 @@ def _check_one(share: Share, name: str, spec: Any) -> MatchResult:
             return error(f"{share.path('agent')}: a sub-agent's share has no sub-agents")
         return combine([check(share.run, inner, role) for role, inner in spec.items()])
     if name in VALUES:
-        return _labelled(share.path(name), match_all(VALUES[name](share), spec))
+        start = share.run.initial_state if name == "state" else NO_START
+        with start_at(start):
+            return _labelled(share.path(name), match_all(VALUES[name](share), spec))
     if name == "metrics":
         return error("'metrics' is only for workflow require rules (design 6.15), not in a test")
     hint = did_you_mean(name, SUBJECTS)

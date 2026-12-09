@@ -90,3 +90,14 @@ def test_a_failing_snapshot_still_stops_the_agent_and_is_recorded(tmp_path: Path
     assert Broken.stopped
     assert result.trace[-1].text == "the run crashed: ConnectionError: registry unreachable"
     assert (result.state, result.record.state_from) == ({}, None)  # not the agent's state.json
+
+
+def test_the_state_at_the_start_is_kept_for_changed_and_unchanged(tmp_path: Path) -> None:
+    class Updates(Reads):
+        def respond(self, message: str) -> Iterator[Step]:
+            self.registry = {"model": {"auc": 0.74}}
+            yield Step("message", "agent", text="retrained")
+
+    result = run(Updates(), tmp_path)
+    assert result.initial_state == {"model": {"auc": 0.71}}
+    assert result.state == {"model": {"auc": 0.74}}

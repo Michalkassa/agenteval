@@ -12,7 +12,8 @@ from __future__ import annotations
 import json
 import math
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
 from itertools import pairwise
@@ -122,7 +123,9 @@ def _is_own_field(actual: Any, key: str, expected: Any) -> bool:
 
 
 def _match_field(actual: Any, key: str, expected: Any) -> MatchResult:
-    inner = match_all(_field(actual, key), expected)
+    before = START.get()
+    with start_at(before if before is NO_START else _field(before, key)):
+        inner = match_all(_field(actual, key), expected)
     return MatchResult(inner.passed, inner.value, f"{key}: {inner.explanation}")
 
 
@@ -137,7 +140,8 @@ def _match_transformed(actual: Any, name: str, expected: Any) -> MatchResult:
         return error(f"{name}: {e}")
     if name in ("count", "length") and not isinstance(expected, dict):
         expected = {"equals": expected}
-    inner = match_all(value, expected)
+    with start_at(_transformed_start(name)):
+        inner = match_all(value, expected)
     return MatchResult(inner.passed, inner.value, f"{name}: {inner.explanation}")
 
 
@@ -154,7 +158,8 @@ def _match_where(actual: Any, spec: dict[str, Any]) -> MatchResult:
         return error(f"'where' needs a list, but the value is {_shown(actual)}")
     kept = []
     for number, item in enumerate(actual, start=1):
-        result = match_all(item, spec["where"])
+        with start_at(NO_START):
+            result = match_all(item, spec["where"])
         if result.error:
             return error(f"where: item {number}: {result.explanation}")
         if result.passed:
@@ -552,7 +557,8 @@ def _has(actual: Any, expected: Any, modifiers: dict[str, Any]) -> MatchResult:
     for item in actual:
         if not isinstance(item, dict) or any(k not in item for k in spec):
             continue  # an item without these fields is not the one
-        result = match_all(item, spec)
+        with start_at(NO_START):
+            result = match_all(item, spec)
         if result.error:
             return result
         if result.passed:
@@ -620,7 +626,8 @@ def _each_item(name: str) -> MatcherFn:
         else:
             return error(f"'{name}' needs a list or a map, but the value is {_a(_kind(actual))}")
         spec = expected if isinstance(expected, dict) else {"equals": expected}
-        results = [(label, match_all(item, spec)) for label, item in items]
+        with start_at(NO_START):  # items are not matched to their start yet
+            results = [(label, match_all(item, spec)) for label, item in items]
         broken = [(label, r) for label, r in results if r.error]
         if broken:
             label, r = broken[0]
@@ -770,7 +777,8 @@ def _match_compared(actual: Any, word: str, spec: dict[str, Any]) -> MatchResult
     if word == "ratio_to" and that == 0:
         return error("'ratio_to' cannot divide by 0")
     value = round(that - this if word == "gap_to" else this / that, 10)  # 0.84 - 0.81 is 0.03
-    result = match_all(value, rest)
+    with start_at(NO_START):
+        result = match_all(value, rest)
     label = "gap" if word == "gap_to" else "ratio"
     return MatchResult(
         result.passed, result.value, f"{label} {_shown_number(value)}: {result.explanation}"
@@ -780,3 +788,56 @@ def _match_compared(actual: Any, word: str, spec: dict[str, Any]) -> MatchResult
 MATCHERS["found_in"] = _found_in
 
 # `judge` and `similar_to` go to JudgeService (#53, #55).
+
+
+# Change (design 6.8): `changed` and `unchanged` compare a value with what it was at
+# the start of the run. `subjects.check` sets START for files and state, and it follows
+# fields and transforms down; other subjects have no start, so these are errors there.
+
+NO_START: Any = object()
+START: ContextVar[Any] = ContextVar("start", default=NO_START)
+
+
+@contextmanager
+def start_at(value: Any) -> Iterator[None]:
+    token = START.set(value)
+    try:
+        yield
+    finally:
+        START.reset(token)
+
+
+def _transformed_start(name: str) -> Any:
+    before = START.get()
+    if before is NO_START or isinstance(before, Missing):
+        return before
+    try:
+        return apply_transform(name, before)
+    except TransformError:
+        return Missing(f"{name} of the start value")
+
+
+def _change(name: str) -> MatcherFn:
+    def match(actual: Any, expected: Any, modifiers: dict[str, Any]) -> MatchResult:
+        if not isinstance(expected, bool):
+            return error(f"'{name}' takes true or false, not {_shown(expected)}")
+        before = START.get()
+        if before is NO_START:
+            return error(
+                f"'{name}' compares with the start of the run, which only files and state have"
+            )
+        if isinstance(before, Missing):
+            return error(f"{before} at the start of the run, so '{name}' cannot be checked")
+        same = actual == before
+        wanted = (name == "unchanged") == expected
+        return verdict(
+            same == wanted,
+            "is the same as at the start" if same else "is not the same as at the start",
+            f"is {'the same as' if same else 'not the same as'} at the start",
+        )
+
+    return match
+
+
+matcher("changed")(_change("changed"))
+matcher("unchanged")(_change("unchanged"))

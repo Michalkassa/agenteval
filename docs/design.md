@@ -470,6 +470,8 @@ How the membership, list, each-item and structure matchers read:
 
 When a matcher's value is another subject (`found_in`, `gap_to`, `ratio_to`), the subject is written nested, with its last part as the value: `gap_to` → `metrics` → `dev: pass_rate`.
 
+`changed` and `unchanged` take `true` or `false` and compare a value with what it was when the run began. For files that is the starting files; for state, a snapshot taken just after the agent starts (through the adapter's `snapshot()`, or `state.json`). The comparison follows fields and transforms down: `files: config.json: json: seed: unchanged: true` compares only the seed. A file that didn't exist at the start, a subject with no start (such as `output`), or use inside `each`, `some`, `no`, `has` or `where` makes the check an error.
+
 `found_in` passes when the value appears in the other subject's text. A list, such as `tools: text` (the text of every tool result), counts as all its items. `gap_to` is the other subject minus this one, and `ratio_to` is this one divided by the other. The number matchers beside them check that result: `gap_to: state: model: auc` with `at_most: 0.05`. An other subject that isn't there makes the check an error. Over a list, a path reads that field from every item.
 
 Several matchers under one subject must all hold.
