@@ -124,11 +124,12 @@ schema/          generated JSON Schema (`agenteval schema`); a test checks it is
 tests/unit/      pytest suite for the framework itself
 ```
 
-Development:
+Development is test-first: failing tests are written and approved before any code, and the
+code is written by someone other than the tests' author. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ```bash
 uv venv && uv pip install -e '.[dev]'
-.venv/bin/pytest
+.venv/bin/pytest --cov
 ```
 
-CI runs on every push, on GitHub-hosted runners: unit tests, then style (`ruff format`), then lint (`ruff check`, `mypy`). See [docs/ci.md](docs/ci.md).
+CI runs on every push, on GitHub-hosted runners: unit tests with coverage (at least 80%), then style (`ruff format`), then lint (`ruff check`, `mypy`). See [docs/ci.md](docs/ci.md).

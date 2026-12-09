@@ -16,7 +16,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "ruff>=0.5", "mypy>=1.10", "types-jsonschema"]
+dev = ["pytest>=8", "pytest-cov>=5", "ruff>=0.5", "mypy>=1.10", "types-jsonschema"]
 docker = ["docker>=7"]
 
 [project.scripts]
@@ -27,6 +27,15 @@ packages = ["src/agenteval"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests/unit"]
+
+# `pytest --cov` measures these settings; CI fails below the floor (CONTRIBUTING.md).
+[tool.coverage.run]
+source = ["agenteval"]
+
+[tool.coverage.report]
+fail_under = 80
+show_missing = true
+skip_covered = true
 
 [tool.ruff]
 line-length = 100

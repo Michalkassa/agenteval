@@ -1,5 +1,5 @@
 name: Feature
-description: A piece of agenteval to build or change. Large features get sub-issues.
+description: A piece of agenteval to build or change, test-first. One issue fits in one pull request of about 200 lines; larger features get sub-issues.
 title: "Feature: "
 labels:
   - feature
@@ -49,13 +49,27 @@ body:
     validations:
       required: true
   - type: textarea
+    id: behaviour
+    attributes:
+      label: Behaviour to test
+      description: >-
+        The specification the failing tests are written from (CONTRIBUTING.md): inputs and
+        what comes out, edge cases, and errors. Requirements only, not how to build it.
+      placeholder: |
+        - `output: judge: Polite` and the judge's verdict `pass` → the check passes
+        - The run has no output → an error, and the judge is not asked
+        - A verdict that is not on the scale → an error that quotes it
+    validations:
+      required: true
+  - type: textarea
     id: done-when
     attributes:
       label: Done when
       description: Checkable conditions. Each should be testable.
       value: |
         - [ ] ...
-        - [ ] Unit tests cover it
+        - [ ] RED: failing tests for each behaviour above, approved before any code is written
+        - [ ] GREEN: code makes the approved tests pass without changing them; full suite green
         - [ ] Docs updated (design.md / README / docstrings)
     validations:
       required: true

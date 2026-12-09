@@ -3,3 +3,6 @@ contact_links:
   - name: Design document
     url: https://github.com/Michalkassa/agenteval/blob/main/docs/design.md
     about: Check how a feature is meant to work before opening an issue.
+  - name: How changes are made
+    url: https://github.com/Michalkassa/agenteval/blob/main/CONTRIBUTING.md
+    about: Every change is built test-first. Read this before opening a pull request.
