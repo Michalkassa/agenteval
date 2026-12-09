@@ -57,8 +57,9 @@ python eval/agenteval validate          # checks the files in eval/
 
 1. **Tests** give the agent an input and list named checks.
 2. **Checks** look at something (the answer, files, tool calls, usage) and compare it.
-3. **Your own words** (`define:`) turn common checks into one line, shared through local libraries (`use:`).
-4. **Workflows** say when to run, which settings to compare, and what must pass.
+3. **Judges** decide the checks that need judgement. You write the task, the criteria, a scale and examples, and agenteval builds the prompt. A judge scores an answer alone, against a reference answer, or against another answer.
+4. **Your own words** (`define:`) turn common checks into one line, shared through local libraries (`use:`).
+5. **Workflows** say when to run, which settings to compare, and what must pass.
 
 Two deliberate simplifications keep every test readable on its own:
 
