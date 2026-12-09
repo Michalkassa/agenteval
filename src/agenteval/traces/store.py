@@ -90,6 +90,7 @@ class ResultsStore:
             "is_control": run.is_control,
             "record": vars(run.record),
             "state": run.state,
+            "initial_state": run.initial_state,
             "scores": [score.to_dict() for score in run.scores],
         }
         header = {"format": FORMAT, "run": run.id}
@@ -170,6 +171,7 @@ class ResultsStore:
             files=_read_files(self.root / "files" / name),
             initial_files=_read_files(self.root / "start" / name),
             state=line["state"],
+            initial_state=line.get("initial_state", {}),
             scores=[Score.from_dict(score) for score in line["scores"]],
         )
 

@@ -61,6 +61,14 @@ def adapter_snapshot(adapter: AgentAdapter) -> dict[str, Any] | None:
     return state if isinstance(state, dict) else {"value": state}
 
 
+def _state_now(adapter: AgentAdapter, env: Environment) -> dict[str, Any]:
+    """The state as it is now: from the adapter if it has a snapshot, else state.json."""
+    state = adapter_snapshot(adapter)
+    if state is not None:
+        return state
+    return {} if callable(getattr(adapter, "snapshot", None)) else env.snapshot()
+
+
 def run_one(
     planned: PlannedRun,
     env: Environment,
@@ -80,12 +88,14 @@ def run_one(
     initial: dict[str, bytes] = {}
     was_reset = False
     adapter_state: dict[str, Any] | None = None
+    initial_state: dict[str, Any] = {}
     try:
         env.reset(planned.test)
         was_reset = True
         initial = dict(getattr(env, "initial_files", {}))
         adapter.start(env, config)
         try:
+            initial_state = _state_now(adapter, env)  # for changed / unchanged
             converse(planned.test, adapter, user, trace)
         finally:
             try:
@@ -103,6 +113,7 @@ def run_one(
         record=make_record(agent_root, config, adapter, planned.seed),
         trace=trace,
         initial_files=initial,
+        initial_state=initial_state,
     )
     try:
         if was_reset:
