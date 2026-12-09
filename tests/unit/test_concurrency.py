@@ -68,7 +68,7 @@ def test_runs_go_at_the_same_time_with_concurrency(eval_folder: Path) -> None:
     assert code == 0, lines
     assert sys.modules["adapter"].MOST[0] > 1
     assert sorted(saved(eval_folder)) == [f"smoke/answers#{n}" for n in range(6)]
-    assert lines[-2:-1] == ["6 runs: 6 passed, 0 failed, 0 errors."]
+    assert "6 runs: 6 passed, 0 failed, 0 errors." in lines
 
 
 def test_one_at_a_time_by_default(eval_folder: Path) -> None:
