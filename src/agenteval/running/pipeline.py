@@ -24,6 +24,7 @@ from agenteval.language.schema.user import UserFile
 from agenteval.planning.planner import Plan, PlanError, PlannedRun, build_plan
 from agenteval.plugins.registry import PluginError
 from agenteval.running.canary import contaminate, find_canary
+from agenteval.running.fingerprint import changed, fingerprint
 from agenteval.running.runner import run_id, run_one
 from agenteval.running.setup import RunSetupError, agent_for, build_parts, user_for
 from agenteval.traces.store import ResultsStore
@@ -139,8 +140,17 @@ def _one(
     except (RunSetupError, PluginError) as e:
         echo(f"error  {name}  {e}")
         return None
+    before = fingerprint(agent_root, leave_out=project)
     run = run_one(planned, parts.env, parts.adapter, parts.user, parts.config, agent_root)
     run.id = name
+    run.record.changed_outside = changed(before, fingerprint(agent_root, leave_out=project))
+    if run.record.changed_outside:
+        shown = ", ".join(run.record.changed_outside[:5])
+        more = len(run.record.changed_outside) - 5
+        echo(
+            f"warning  {name}  the run changed files outside its folder: {shown}"
+            + (f" and {more} more" if more > 0 else "")
+        )
     evaluator = Evaluator()
     run.scores = evaluator.evaluate_run(run)
     where = find_canary(run, store.canary) if store.canary else None

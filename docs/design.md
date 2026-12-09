@@ -918,12 +918,14 @@ An agent that can find its tests or past results can pass without the skill bein
 | A fresh folder per run holding only the test's input files | Finding the tests or results in its working folder | Done |
 | Scores computed by agenteval after the agent has stopped, never sent back | Editing or learning its score | Done |
 | **Canaries** | A run that read the tests or results anyway counts as an error, never a pass | Done |
-| A warning when a run changes files outside its folder | Memory carrying over between runs | Planned |
+| A warning when a run changes files outside its folder | Memory carrying over between runs | Done |
 | File tools refuse paths outside the run's folder | Reading `eval/` through tools | Planned |
 | `state` read by the adapter, not from a file the agent writes | Faked evidence | Planned |
 | A container that mounts an empty folder over `eval/` | Everything above, for agents that run code | Planned |
 
 **Canaries.** `agenteval init` puts a random `canary:` in `agenteval.yaml` and in a comment at the top of each suite, and the results store writes it into every results file. None of those reach the run's folder. After each run, the trace (messages, tool arguments, tool results) and the final files are searched for it. A run where it turns up is **contaminated**: every score becomes an error, `contaminated: the agent read the tests or results (canary found in event 3)`. Reading a suite file is enough; the agent need not repeat it. Keep the comment in every suite you write.
+
+**Changes outside the run's folder.** Anything the agent remembers belongs in the run's folder (`env.workdir`), which is thrown away. Before and after each run, the files under `agent_root` are fingerprinted by size and modification time, leaving out the eval folder, `.git`, caches and virtual environments. A run that changed any of them gets a warning naming the files, and they are kept in the run record as `changed_outside`: `warning  smoke/answers#0  the run changed files outside its folder: memory/notes.md`. It is a warning, not a failure: some agents keep a log on purpose.
 
 Where you can, keep held-out tests and results outside the agent's repository: `results:` in `agenteval.yaml` can point anywhere.
 
