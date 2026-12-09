@@ -158,7 +158,7 @@ my-agent/                        the agent's own repository, unchanged
 - **The adapter imports the agent directly.** Before loading any `entry:`, agenteval puts the project folder and `agent_root` on the Python path. So `entry: python:adapter:AmsAdapter` finds `eval/adapter.py`, and `adapter.py` can `import runner` from the agent's root, with no packaging on either side.
 - **agenteval runs from its own folder.** `python eval/agenteval <command>` runs the copy in `eval/`; the folder holds a `__main__.py` that needs no install step. Its Python dependencies are listed in `eval/agenteval/requirements.txt`, so the agent's own requirements can include them. When agenteval is run this way, the project folder is the folder holding the copy, unless `--project` says otherwise.
 - **`agenteval init` sets it up** in any repository. It writes `agenteval.yaml`, an `adapter.py` to fill in, an agent file, a scripted user, a one-test suite, a quick workflow, `tasks/`, and a `.gitignore` for `results/`, and says how to add agenteval as a submodule. `agenteval validate` passes on what it writes.
-- **The agent's repository is never changed by a run.** Each run copies the test's input files into a fresh temporary folder (or container) and the adapter points the agent at it. The agent's own files, records and logs stay as they are. Files keep the paths the test names them by (`tasks/gt-01/attacks.csv`); nothing else from `eval/` is copied. The run's `state` is the JSON the agent writes to `state.json` at the top of that folder, if any.
+- **The agent's repository is never changed by a run.** Each run copies the test's input files into a fresh temporary folder (or container) and the adapter points the agent at it. The agent's own files, records and logs stay as they are. Files keep the paths the test names them by (`tasks/gt-01/attacks.csv`); nothing else from `eval/` is copied. The run's `state` is what the adapter's `snapshot()` reads from the agent, or else the JSON the agent writes to `state.json` at the top of that folder (9.6).
 
 ---
 
@@ -920,12 +920,14 @@ An agent that can find its tests or past results can pass without the skill bein
 | **Canaries** | A run that read the tests or results anyway counts as an error, never a pass | Done |
 | A warning when a run changes files outside its folder | Memory carrying over between runs | Done |
 | File tools refuse paths outside the run's folder | Reading `eval/` through tools | Planned |
-| `state` read by the adapter, not from a file the agent writes | Faked evidence | Planned |
+| `state` read by the adapter, not from a file the agent writes | Faked evidence | Done |
 | A container that mounts an empty folder over `eval/` | Everything above, for agents that run code | Planned |
 
 **Canaries.** `agenteval init` puts a random `canary:` in `agenteval.yaml` and in a comment at the top of each suite, and the results store writes it into every results file. None of those reach the run's folder. After each run, the trace (messages, tool arguments, tool results) and the final files are searched for it. A run where it turns up is **contaminated**: every score becomes an error, `contaminated: the agent read the tests or results (canary found in event 3)`. Reading a suite file is enough; the agent need not repeat it. Keep the comment in every suite you write.
 
 **Changes outside the run's folder.** Anything the agent remembers belongs in the run's folder (`env.workdir`), which is thrown away. Before and after each run, the files under `agent_root` are fingerprinted by size and modification time, leaving out the eval folder, `.git`, caches and virtual environments. A run that changed any of them gets a warning naming the files, and they are kept in the run record as `changed_outside`: `warning  smoke/answers#0  the run changed files outside its folder: memory/notes.md`. It is a warning, not a failure: some agents keep a log on purpose.
+
+**Where `state` comes from.** An adapter can have a `snapshot()` that reads the agent's real store, such as the model registry. It is called before `stop()`, and its result is the run's `state`. Only an adapter without one falls back to `state.json`, which the agent writes itself, and a `snapshot()` that fails never falls back to it. The run record says which was used: `state_from: adapter` or `state.json`.
 
 Where you can, keep held-out tests and results outside the agent's repository: `results:` in `agenteval.yaml` can point anywhere.
 

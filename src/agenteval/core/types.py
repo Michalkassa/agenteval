@@ -158,6 +158,7 @@ class RunRecord:
     seed: int
     framework_version: str
     changed_outside: list[str] = field(default_factory=list)  # files outside the run's folder (9.6)
+    state_from: str | None = None  # where `state` came from: "adapter" or "state.json" (9.6)
 
 
 @dataclass

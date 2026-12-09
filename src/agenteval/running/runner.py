@@ -50,6 +50,17 @@ def converse(
     return trace
 
 
+def adapter_snapshot(adapter: AgentAdapter) -> dict[str, Any] | None:
+    """The agent's state as its adapter reads it from the agent's real store, if the
+    adapter has a `snapshot()`; None otherwise. Preferred over `state.json`, which the
+    agent writes itself (design 9.6)."""
+    snapshot = getattr(adapter, "snapshot", None)
+    if not callable(snapshot):
+        return None
+    state = snapshot()
+    return state if isinstance(state, dict) else {"value": state}
+
+
 def run_one(
     planned: PlannedRun,
     env: Environment,
@@ -68,6 +79,7 @@ def run_one(
     trace: list[Step] = []
     initial: dict[str, bytes] = {}
     was_reset = False
+    adapter_state: dict[str, Any] | None = None
     try:
         env.reset(planned.test)
         was_reset = True
@@ -76,7 +88,10 @@ def run_one(
         try:
             converse(planned.test, adapter, user, trace)
         finally:
-            adapter.stop()
+            try:
+                adapter_state = adapter_snapshot(adapter)  # while the agent is still there
+            finally:
+                adapter.stop()
     except Exception as e:  # noqa: BLE001 - any crash is recorded, never lost
         trace.append(Step("error", "agent", text=f"the run crashed: {type(e).__name__}: {e}"))
     run = Run(
@@ -93,7 +108,12 @@ def run_one(
         if was_reset:
             read_files = getattr(env, "read_files", None)
             run.files = read_files() if read_files is not None else {}
-            run.state = env.snapshot()
+            if adapter_state is not None:
+                run.state, run.record.state_from = adapter_state, "adapter"
+            # An adapter with a snapshot that failed never falls back to state.json.
+            elif not callable(getattr(adapter, "snapshot", None)):
+                run.state = env.snapshot()
+                run.record.state_from = "state.json" if run.state else None
     except Exception as e:  # noqa: BLE001
         run.trace.append(
             Step("error", "agent", text=f"the end state could not be read: {type(e).__name__}: {e}")
