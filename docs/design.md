@@ -1459,8 +1459,8 @@ The schema is published as JSON Schema, generated from the same models the engin
 ## 16. Roadmap
 
 1. **v0.1, the language:** schemas for `group`, `define`, `agent`, `user` and `workflow`; subjects, matchers and combinators; `validate`, `explain` and `plan`; one Python adapter; JSON traces.
-2. **v0.2, running tests:** the `eval/` folder in an agent's repository (`agenteval.yaml`, `agenteval init`, running from the copy in `eval/`), reset environments, scripted users, repeats, the check-tree evaluator, the missing-subject rule, a Markdown report, and judges: the long form, score and reference judges, judge settings and the verdict cache.
-3. **v0.3, your own words:** `define` with `params` and `examples`, libraries with `use`, `agenteval docs`, event checks (`order`, `until`, `between`), compare judges, `agenteval new judge` and judge prompts in `explain`.
+2. **v0.2, running tests:** the `eval/` folder in an agent's repository (`agenteval.yaml`, `agenteval init`, running from the copy in `eval/`), reset environments, scripted users, repeats, the check-tree evaluator, the missing-subject rule, a Markdown report.
+3. **v0.3, your own words and judges:** `define` with `params` and `examples`, libraries with `use`, `agenteval docs`, event checks (`order`, `until`, `between`), and judges once the v0.2 features are done: the long form, score, reference and compare judges, judge settings, the verdict cache, `agenteval new judge` and judge prompts in `explain`.
 4. **v0.4, trust:** human review and `agenteval review`, agreement per check, `controls`, held-out runs and log, coverage table.
 5. **v0.5, workflows:** `vary`, `smoke`, `require` on metrics with `gap_to` and `no_drop_vs`, `compare` with a compare judge's win rate.
 6. **v1.0, team-ready:** LLM judges for all ten dimensions in `std`, written as judge words, CI integration, full docs, worked examples for a coding agent, the Meta-Statistician and a chat assistant.
