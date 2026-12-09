@@ -9,9 +9,14 @@ unit-tests (Python 3.11, 3.14)  ->  style  ->  lint
 
 | Job | Runs | Fails when |
 | --- | --- | --- |
-| `unit-tests` | `pytest`, once per Python version | a test fails |
+| `unit-tests` | `pytest --cov`, once per Python version | a test fails, or coverage drops below 80% |
 | `style` | `ruff format --check` | a file is not formatted (fix with `ruff format src tests`) |
 | `lint` | `ruff check`, then `mypy` | a lint rule or a type check fails |
+
+Coverage is measured over the `agenteval` package with pytest-cov. The floor is
+`fail_under` in `pyproject.toml`. New code is written test-first (see
+[CONTRIBUTING.md](../CONTRIBUTING.md)), so the floor should never be what stops a
+change; it catches code that arrived without its tests.
 
 If an earlier job fails, the later ones show as skipped. Results appear in the
 repository's **Actions** tab and next to each commit.
@@ -37,7 +42,7 @@ trigger, which would run pull-request code with write access.
 
 ```bash
 uv venv && uv pip install -e '.[dev]'
-.venv/bin/pytest
+.venv/bin/pytest --cov
 .venv/bin/ruff format --check src tests
 .venv/bin/ruff check src tests
 .venv/bin/mypy src tests

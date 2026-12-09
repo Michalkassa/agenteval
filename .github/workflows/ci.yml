@@ -2,7 +2,7 @@
 # and each job gets a fresh machine that is deleted afterwards.
 #
 # Three jobs, each starting only if the one before it passed:
-#   unit-tests (3.11 and 3.14)  ->  style  ->  lint
+#   unit-tests (3.11 and 3.14, with coverage)  ->  style  ->  lint
 name: CI
 
 on:
@@ -47,8 +47,8 @@ jobs:
         run: |
           uv venv --python ${{ matrix.python }} .venv
           uv pip install --python .venv -e '.[dev]'
-      - name: pytest
-        run: .venv/bin/pytest
+      - name: pytest --cov
+        run: .venv/bin/pytest --cov   # fails below the floor in pyproject.toml
 
   style:
     name: Style (ruff format)

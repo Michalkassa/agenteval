@@ -8,6 +8,8 @@ body:
     attributes:
       value: |
         Thanks for reporting. Please give enough detail to reproduce the problem.
+        Every fix starts with a test that reproduces the bug and fails (CONTRIBUTING.md),
+        so the smallest files and command that show it help the most.
   - type: textarea
     id: what-happened
     attributes:
