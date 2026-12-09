@@ -916,6 +916,7 @@ An agent that can find its tests or past results can pass without the skill bein
 | Layer | Stops | Status |
 | --- | --- | --- |
 | A fresh folder per run holding only the test's input files | Finding the tests or results in its working folder | Done |
+| A neutral folder name (`run-k2j9x/`) | The path telling the agent it is under test | Done |
 | Scores computed by agenteval after the agent has stopped, never sent back | Editing or learning its score | Done |
 | **Canaries** | A run that read the tests or results anyway counts as an error, never a pass | Done |
 | A warning when a run changes files outside its folder | Memory carrying over between runs | Planned |

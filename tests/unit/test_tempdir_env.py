@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import tempfile
 from pathlib import Path
 
 import pytest
@@ -98,3 +99,13 @@ def test_bad_input_files_are_refused_before_anything_changes(
 def test_reading_before_reset_is_an_error(project: Path) -> None:
     with pytest.raises(SetupError, match="has not been reset"):
         TempDirEnvironment(project).read_files()
+
+
+def test_the_folder_name_does_not_say_it_is_a_test(project: Path) -> None:
+    env = TempDirEnvironment(project)
+    env.reset(a_test("tasks/gt-01/attacks.csv"))
+    assert env.workdir is not None
+    assert env.workdir.parent.samefile(tempfile.gettempdir())
+    assert env.workdir.name.startswith("run-")
+    for name in (env.workdir.name, *env.read_files()):
+        assert "agenteval" not in name.lower() and "test" not in name.lower()

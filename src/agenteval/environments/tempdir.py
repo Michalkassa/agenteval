@@ -2,7 +2,8 @@
 
 `reset` makes a fresh folder for each run and copies in only the test's input files,
 at the paths the test names them by (`tasks/gt-01/attacks.csv`). Nothing else from the
-project reaches the agent, and the agent's own repository is never touched.
+project reaches the agent, and the agent's own repository is never touched. The folder
+has a neutral name, `run-k2j9x/`, so its path doesn't tell the agent it is being tested.
 
 `snapshot` gives the run's `state`: the JSON in `state.json` at the top of the folder
 if the agent wrote one, otherwise nothing. Adapters that know more can add to it.
@@ -20,6 +21,7 @@ from agenteval.core.types import Test
 from agenteval.plugins.registry import register
 
 STATE_FILE = "state.json"
+PREFIX = "run-"  # nothing in the path the agent sees says it is being tested (design 9.6)
 
 
 class SetupError(Exception):
@@ -38,7 +40,7 @@ class TempDirEnvironment:
         """A fresh folder holding only `test`'s input files. The previous run's folder is removed."""
         sources = [self._source(path) for path in test.files]
         self.cleanup()
-        self.workdir = Path(tempfile.mkdtemp(prefix="agenteval-"))
+        self.workdir = Path(tempfile.mkdtemp(prefix=PREFIX))
         self.test = test
         for relative, source in zip(test.files, sources, strict=True):
             target = self.workdir / relative
