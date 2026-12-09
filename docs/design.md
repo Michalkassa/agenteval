@@ -922,6 +922,7 @@ An agent that can find its tests or past results can pass without the skill bein
 | File tools refuse paths outside the run's folder | Reading `eval/` through tools | Planned |
 | `state` read by the adapter, not from a file the agent writes | Faked evidence | Planned |
 | A container that mounts an empty folder over `eval/` | Everything above, for agents that run code | Planned |
+| A new adapter, and agent, for every run; starting one still in a run is refused | Memory held by the agent's process carrying over | Done |
 
 **Canaries.** `agenteval init` puts a random `canary:` in `agenteval.yaml` and in a comment at the top of each suite, and the results store writes it into every results file. None of those reach the run's folder. After each run, the trace (messages, tool arguments, tool results) and the final files are searched for it. A run where it turns up is **contaminated**: every score becomes an error, `contaminated: the agent read the tests or results (canary found in event 3)`. Reading a suite file is enough; the agent need not repeat it. Keep the comment in every suite you write.
 

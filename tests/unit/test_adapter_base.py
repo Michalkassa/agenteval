@@ -133,6 +133,7 @@ def test_user_steps_do_not_count_as_agent_steps() -> None:
 def test_starting_again_resets_the_counts() -> None:
     agent = started(limits={"max_steps": 3})
     agent.send("go")
+    agent.stop()
     agent.start(NO_ENV, {})
     assert (agent.steps_taken, agent.limit_hit) == (0, None)
     assert len(agent.send("go")) == 4
@@ -150,3 +151,23 @@ def test_an_adapter_that_returns_a_list_works_too() -> None:
 
 def test_a_subclass_follows_the_adapter_protocol() -> None:
     assert isinstance(started(), AgentAdapter)
+
+
+def test_starting_an_adapter_still_in_a_run_is_refused() -> None:
+    agent = started()
+    with pytest.raises(base.AdapterInUse, match="still running a run; stop\\(\\) it first"):
+        agent.start(NO_ENV, {})
+    agent.stop()
+    agent.start(NO_ENV, {})  # fine once stopped
+
+
+def test_stop_ends_the_run_even_if_disconnect_fails() -> None:
+    class Flaky(ScriptedAgent):
+        def disconnect(self) -> None:
+            raise ConnectionError("gone")
+
+    agent = Flaky(list(TURN))
+    agent.start(NO_ENV, {})
+    with pytest.raises(ConnectionError):
+        agent.stop()
+    agent.start(NO_ENV, {})
