@@ -218,11 +218,14 @@ def run(
     vary: Annotated[list[str] | None, typer.Option("--vary")] = None,
     repeats: Annotated[int | None, typer.Option("--repeats")] = None,
     held_out: Annotated[bool, typer.Option("--held-out")] = False,
+    concurrency: Annotated[
+        int, typer.Option("--concurrency", min=1, help="Runs at the same time.")
+    ] = 1,
 ) -> None:
     """Run a workflow: every planned run, evaluated and saved. Exit code 0 if every run passed, else 1."""
     from agenteval.running.pipeline import RunOptions, run_workflow
 
-    options = RunOptions(held_out, tests, tags, _parse_vary(vary), repeats)
+    options = RunOptions(held_out, tests, tags, _parse_vary(vary), repeats, concurrency=concurrency)
     raise typer.Exit(run_workflow(_typed(workflow), options, typer.echo))
 
 

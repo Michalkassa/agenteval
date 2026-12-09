@@ -35,6 +35,7 @@ class TempDirEnvironment:
         self.workdir: Path | None = None
         self.test: Test | None = None
         self.initial_files: dict[str, bytes] = {}
+        self.seed: int | None = None  # the run's seed, set by the runner, for the adapter to use
 
     def reset(self, test: Test) -> None:
         """A fresh folder holding only `test`'s input files. The previous run's folder is removed."""
