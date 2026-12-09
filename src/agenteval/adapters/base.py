@@ -28,8 +28,13 @@ from agenteval.language.schema.common import Limits
 from agenteval.plugins.protocols import Environment
 
 
+class AdapterInUse(RuntimeError):
+    """An adapter was started again while still in a run."""
+
+
 class BaseAdapter(ABC):
     version: str = "0"
+    _running: bool = False  # between start() and stop()
     steps_taken: int
     tokens_used: int
     limit_hit: str | None  # which limit ended the run, if one did
@@ -60,7 +65,12 @@ class BaseAdapter(ABC):
     # What the runner calls (the AgentAdapter protocol).
 
     def start(self, env: Environment, config: dict[str, Any]) -> None:
+        """Begin a run. An adapter still in a run must be stopped first: each run gets
+        its own agent, so nothing it remembers carries over (design 9.6)."""
+        if self._running:
+            raise AdapterInUse("this adapter is still running a run; stop() it first")
         self._reset()
+        self._running = True
         self._started = time.monotonic()
         self.connect(env, config)
 
@@ -96,7 +106,10 @@ class BaseAdapter(ABC):
         return steps
 
     def stop(self) -> None:
-        self.disconnect()
+        try:
+            self.disconnect()
+        finally:
+            self._running = False
 
     # Helpers.
 
