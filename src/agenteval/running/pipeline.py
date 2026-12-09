@@ -23,6 +23,7 @@ from agenteval.language.schema.agent import AgentFile
 from agenteval.language.schema.user import UserFile
 from agenteval.planning.planner import Plan, PlanError, PlannedRun, build_plan
 from agenteval.plugins.registry import PluginError
+from agenteval.reporting.markdown import build as build_report
 from agenteval.running.canary import contaminate, find_canary
 from agenteval.running.fingerprint import changed, fingerprint
 from agenteval.running.runner import run_id, run_one
@@ -119,6 +120,7 @@ def run_workflow(path: Path, options: RunOptions, echo: Echo = print) -> int:
         f"{len(outcomes)} run{'' if len(outcomes) == 1 else 's'}: {counts[0]} passed, {counts[1]} failed, {counts[2]} errors."
     )
     echo(f"Results in {store.root}")
+    echo(f"Report: {build_report(store.root)}")
     return 0 if counts[0] == len(outcomes) else 1
 
 
