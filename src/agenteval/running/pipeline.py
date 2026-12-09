@@ -8,7 +8,9 @@ passed and 1 otherwise.
 
 from __future__ import annotations
 
+import threading
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -42,6 +44,7 @@ class RunOptions:
     vary: dict[str, Any] | None = None
     repeats: int | None = None
     results_dir: Path | None = None  # default: the project's results folder
+    concurrency: int = 1  # runs at the same time; each still has its own folder and adapter
 
 
 class PipelineError(Exception):
@@ -108,10 +111,33 @@ def run_workflow(path: Path, options: RunOptions, echo: Echo = print) -> int:
     canary = project_file(project).canary
     store = ResultsStore.create(options.results_dir, loaded.workflow.workflow, canary=canary)
     agent_root = (project / project_file(project).agent_root).resolve()
+    lock = threading.RLock()  # one line, one saved run at a time
+
+    def say(text: str) -> None:
+        with lock:
+            echo(text)
+
     outcomes: list[bool | None] = []
     for prefix, runs in (("smoke/", loaded.plan.smoke), ("", loaded.plan.runs)):
-        for planned in runs:
-            outcomes.append(_one(planned, prefix, loaded, project, agent_root, store, echo))
+
+        def one(planned: PlannedRun, prefix: str = prefix) -> bool | None:
+            return _one(
+                planned,
+                prefix,
+                loaded,
+                project,
+                agent_root,
+                store,
+                say,
+                lock,
+                options.concurrency > 1,
+            )
+
+        if options.concurrency > 1 and len(runs) > 1:
+            with ThreadPoolExecutor(max_workers=options.concurrency) as pool:
+                outcomes += pool.map(one, runs)
+        else:
+            outcomes += [one(planned) for planned in runs]
         if prefix and not all(o is True for o in outcomes):
             echo("A smoke run did not pass, so the other runs were not started.")
             return 1
@@ -132,6 +158,8 @@ def _one(
     agent_root: Path,
     store: ResultsStore,
     echo: Echo,
+    lock: threading.RLock,
+    overlapping: bool = False,
 ) -> bool | None:
     name = prefix + run_id(planned)
     try:
@@ -152,16 +180,23 @@ def _one(
         echo(
             f"warning  {name}  the run changed files outside its folder: {shown}"
             + (f" and {more} more" if more > 0 else "")
+            + (
+                " (other runs were going at the same time, so it may not be this one)"
+                if overlapping
+                else ""
+            )
         )
     evaluator = Evaluator()
     run.scores = evaluator.evaluate_run(run)
     where = find_canary(run, store.canary) if store.canary else None
     if where is not None:
         reason = contaminate(run, where)
-        store.save_run(run)
+        with lock:
+            store.save_run(run)
         echo(f"{SHOWN[None]}  {name}  {reason}")
         return None
-    store.save_run(run)
+    with lock:
+        store.save_run(run)
     passed = evaluator.run_passed(run.scores, run.test.checks)
     good = sum(1 for s in run.scores if s.passed)
     not_passed = [s.check for s in run.scores if s.passed is not True]

@@ -216,7 +216,7 @@ Most adapters subclass `BaseAdapter` and write three methods: `connect(env, conf
 - It enforces `limits:`. A step that would go past `max_steps` (counting every step but the user's) or `max_tokens`, or that comes after `max_seconds`, isn't recorded. An `error` step (`the run reached max_steps (60) and was stopped`) ends the run instead, and the agent's step generator is closed so it can clean up. Limits count across the whole run, and once one is hit, later messages get no steps.
 - `max_seconds` is checked as each step arrives, so an agent that hangs without yielding a step can't be cut off this way. That needs the runner's own timeout.
 
-**What the adapter is given.** `start(env, config)` gets the environment, already reset for this run. `env.workdir` is the fresh folder holding the test's input files, and `env.test` is the test itself, so its `context` reaches the agent through the adapter. `config` is the agent file's `config`, with any `vary` setting applied. A setting such as `agent.config.reviewer.model: q8` goes into a copy, so the agent file is never changed. Only `agent` → `config` values can be varied. A run uses its control agent, else the test's own `agent`, else the workflow's, and its user from the test, else the workflow. A `BaseAdapter` subclass is given the agent file's `tools` and `limits`.
+**What the adapter is given.** `start(env, config)` gets the environment, already reset for this run. `env.workdir` is the fresh folder holding the test's input files, and `env.test` is the test itself, so its `context` reaches the agent through the adapter. `env.seed` is the run's seed: the same for repeat *i* of a test in every setting, so an agent that uses it gives paired comparisons. `config` is the agent file's `config`, with any `vary` setting applied. A setting such as `agent.config.reviewer.model: q8` goes into a copy, so the agent file is never changed. Only `agent` → `config` values can be varied. A run uses its control agent, else the test's own `agent`, else the workflow's, and its user from the test, else the workflow. A `BaseAdapter` subclass is given the agent file's `tools` and `limits`.
 
 **When a turn ends.** `send(message)` (or `respond`, on the base class) returns when the agent has finished replying to that message: its answer, and every tool call and hand-off it made on the way. The runner then asks the user for the next message, or ends the run. An agent that works in the background must be waited for inside the adapter. An agent with no memory between calls (one call per message) keeps the conversation in the adapter, which sends the whole history each time.
 
@@ -1207,7 +1207,7 @@ require:
 | `agenteval explain <word>` | Shows what a word expands to, down to built-in grammar |
 | `agenteval docs` | Builds reference pages from every library |
 | `agenteval plan <workflow>` | Shows runs and review load without running; takes the same options as `run` |
-| `agenteval run <workflow>` | Runs it; `--tests`, `--tags`, `--vary agent.config.model=q8` narrow it; `--held-out` includes held-out tests |
+| `agenteval run <workflow>` | Runs it; `--concurrency 4` runs four at once (default 1); `--tests`, `--tags`, `--vary agent.config.model=q8` narrow it; `--held-out` includes held-out tests |
 | `agenteval review <results>` | Review page: one run, each check in plain words |
 | `agenteval report <results>` | Builds the report |
 | `agenteval compare <a> <b>` | Paired comparison of two result sets, with significance |
@@ -1215,7 +1215,7 @@ require:
 
 Every command finds the project folder the same way: `--project`, or the nearest `agenteval.yaml` from the folder it runs in upward (or in `eval/` below it), or, when run as `python eval/agenteval`, the folder holding that copy (4.3). Results go to the project's `results` folder.
 
-`agenteval run` prints one line per run (`pass   smoke/answers#0  1/1 checks`, or `fail …: names-the-leak` naming the checks that did not pass), then the totals and the results folder. Smoke runs go first, with ids starting `smoke/`; if one does not pass, nothing else runs. Until `require` exists, the exit code is 0 when every run passed and 1 otherwise.
+`agenteval run` prints one line per run (`pass   smoke/answers#0  1/1 checks`, or `fail …: names-the-leak` naming the checks that did not pass), then the totals and the results folder. With `--concurrency N`, up to N runs go at once, each with its own folder, adapter and seed. Lines print as runs finish, and saving is one run at a time. The default is 1, because an adapter that imports the agent into agenteval's own process may not be safe to run twice at once. While runs overlap, the warning about files changed outside a run's folder can't tell which run changed them, and says so. Smoke runs go first, with ids starting `smoke/`; if one does not pass, nothing else runs. Until `require` exists, the exit code is 0 when every run passed and 1 otherwise.
 
 `agenteval plan` checks every file the workflow reaches and shows the problems instead if there are any. Otherwise it prints the totals (runs per test, setting and repeat, control runs, smoke runs, held-out tests left out, expected review load) and a table of runs per test, per setting and per control agent. `--vary` values are read as YAML, so `0.7` is a number and `q8` is text.
 

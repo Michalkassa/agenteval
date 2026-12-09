@@ -92,6 +92,8 @@ def run_one(
     try:
         env.reset(planned.test)
         was_reset = True
+        if hasattr(env, "seed"):
+            env.seed = planned.seed  # the same in every setting, so comparisons are paired
         initial = dict(getattr(env, "initial_files", {}))
         adapter.start(env, config)
         try:
