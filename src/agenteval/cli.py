@@ -234,8 +234,15 @@ def review(results: Path) -> None:
 
 @app.command()
 def report(results: Path) -> None:
-    """Build the report."""
-    _todo("report")
+    """Write `report.md` for a results folder and say where it is."""
+    from agenteval.reporting.markdown import build
+    from agenteval.traces.store import StoreError
+
+    try:
+        typer.echo(f"Report: {build(_typed(results))}")
+    except (StoreError, OSError) as e:
+        typer.echo(f"{results}: {e}", err=True)
+        raise typer.Exit(1) from None
 
 
 @app.command()
