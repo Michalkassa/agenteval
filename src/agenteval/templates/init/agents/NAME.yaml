@@ -3,6 +3,8 @@ entry: python:adapter:Adapter  # eval/adapter.py
 # tools:                       # test-side name: the agent's own name
 #   read_file: fs_read
 # config:                      # handed to the adapter; vary can override it
+#   command: [python, -m, my_agent]   # run in the run's folder, with the message last
+#   timeout: 300
 #   model: my-model
 limits:
   max_steps: 50
