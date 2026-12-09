@@ -1,24 +1,43 @@
-"""How agenteval talks to NAME (design 5). Fill in the three methods.
+"""How agenteval talks to NAME (design 5). Fill in the TODO.
 
-This folder and the agent's repository are on the Python path, so the agent's own
-code can be imported here directly, e.g. `import runner`.
+The agent runs as its own process, in the run's folder, not inside agenteval. Then it
+sees only what that run was given, and nothing it remembers outlives the run (9.6).
 """
+
+import subprocess
+import sys
 
 from agenteval.adapters.base import BaseAdapter
 from agenteval.core.types import Step
 
+# TODO: the command that asks your agent one question, such as ["python", "-m", "my_agent"],
+# or set `command:` under `config:` in agents/NAME.yaml. It gets the message as its last
+# argument and prints the answer. For an agent that keeps running (a server, a chat loop),
+# start it in connect(), talk to it in respond() and stop it in disconnect().
+STUB = [sys.executable, "-c", "import sys; print('TODO: call NAME with ' + repr(sys.argv[1]))"]
+
 
 class Adapter(BaseAdapter):
     def connect(self, env, config):
-        """Start the agent, or reach it. Its working folder is env.workdir; the test is env.test."""
-        self.history = []
+        """env.workdir is the run's folder: the agent's only working folder, and where
+        anything it remembers must go. env.test is the test, with its context."""
+        self.workdir = env.workdir
+        self.command = config.get("command", STUB)
+        self.timeout = config.get("timeout", 300)
 
     def respond(self, message):
-        """Yield every step the agent takes for this message, ending with its answer."""
-        self.history.append({"role": "user", "content": message})
-        answer = f"TODO: call NAME with {message!r}"  # replace with a call to the agent
-        self.history.append({"role": "assistant", "content": answer})
-        yield Step("message", "agent", text=answer)
+        done = subprocess.run(
+            [*self.command, message],
+            cwd=self.workdir,
+            capture_output=True,
+            text=True,
+            timeout=self.timeout,
+            check=False,
+        )
+        if done.returncode != 0:
+            yield Step("error", "agent", text=done.stderr.strip() or f"exit code {done.returncode}")
+            return
+        yield Step("message", "agent", text=done.stdout.strip())
 
     def disconnect(self):
-        """Stop the agent."""
+        """Stop the agent. Nothing to do here: every message ran its own process."""

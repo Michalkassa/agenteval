@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import os
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from typer.testing import CliRunner
@@ -64,9 +66,31 @@ def test_the_adapter_template_runs(repo: Path) -> None:
     run("init")
     run("validate")  # puts eval/ on the Python path
     adapter = load_entry("python:adapter:Adapter", "adapter")()  # type: ignore[operator]
-    adapter.start(None, {})
+    adapter.start(SimpleNamespace(workdir=repo), {})
     [step] = adapter.send("Hello")
     assert step.text == "TODO: call my-agent with 'Hello'"
+    adapter.stop()
+    sys.modules.pop("adapter", None)
+
+
+def test_the_adapter_runs_the_agent_in_the_runs_folder(repo: Path) -> None:
+    run("init")
+    run("validate")
+    adapter = load_entry("python:adapter:Adapter", "adapter")()  # type: ignore[operator]
+    folder = repo / "run-folder"
+    folder.mkdir()
+    where = [sys.executable, "-c", "import os, sys; print(os.getcwd(), sys.argv[1])"]
+    adapter.start(SimpleNamespace(workdir=folder), {"command": where})
+    [step] = adapter.send("hi")
+    assert step.text == f"{os.path.realpath(folder)} hi"
+    adapter.stop()
+    adapter.start(
+        SimpleNamespace(workdir=folder),
+        {"command": [sys.executable, "-c", "import sys; sys.exit('no model')"]},
+    )
+    [step] = adapter.send("hi")
+    assert (step.type, step.text) == ("error", "no model")
+    adapter.stop()
     sys.modules.pop("adapter", None)
 
 
