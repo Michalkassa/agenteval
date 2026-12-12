@@ -965,7 +965,7 @@ Reply with JSON only: {"reason": "<one or two sentences>", "verdict": "<one leve
 
 Examples come after the scale, each with its input, answer, verdict and reason. A reference judge's prompt adds the reference answer before the answer. A compare judge's shows answers A and B, and its verdict is `A`, `B` or `tie`.
 
-**Reading the verdict.** The reply must be JSON whose `verdict` is a level of the scale. Case and spaces don't matter, and a reply in a ```` ```json ```` fence is read from inside it. A verdict at or above `pass` passes, and one below fails. The explanation is the verdict and the judge's reason: `vague (2 of 3): names the column but never says why it leaks`. Anything else is an error, never a pass or a fail: no reply, a reply that isn't JSON, or a verdict that isn't on the scale. The error quotes the start of the reply.
+**Reading the verdict.** The reply must be JSON whose `verdict` is a level of the scale. Case and spaces don't matter, and a reply in a ```` ```json ```` fence is read from inside it. A verdict at or above `pass` passes, and one below fails. The explanation is the verdict and the judge's reason: `vague (2 of 3): names the column but never says why it leaks`. Anything else is an error, never a pass or a fail: no reply, a reply that isn't JSON, or a verdict that isn't on the scale. The error quotes the reply's first 200 characters. `agenteval.judges.verdict.read_verdict(judge, reply)` does this reading.
 
 **Judge settings.** The judge model is set once, in `agenteval.yaml`:
 
