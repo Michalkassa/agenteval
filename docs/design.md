@@ -1083,7 +1083,7 @@ One row per check: how often it passed, failed and errored, across real runs and
 
 ### 9.5 The run record
 
-Every run stores the agent's commit, model name, config, adapter version, seed and the framework version, shown in the report. The commit is read from the agent's repository (`agent_root`) and ends in `+dirty` when tracked files have uncommitted changes. It is empty when the agent isn't in a git repository. The model is the config's `model`. Each judge verdict also stores the judge model and a hash of its prompt (6.16).
+Every run stores the agent's commit, model name, config, adapter version, seed and the framework version, shown in the report. The commit is read from the agent's repository (`agent_root`) and ends in `+dirty` when tracked files have uncommitted changes. It is empty when the agent isn't in a git repository. The model is the config's `model`. The record also says where the run's tool events came from, as the adapter declares with `tools_from`: `log` when they were read from the agent's own log or message history, which the agent controls, and `wrapped` when the adapter recorded them itself by wrapping the tools (5.1). Each judge verdict also stores the judge model and a hash of its prompt (6.16).
 
 Results are kept on disk and never overwritten. Each `agenteval run` writes a new folder, `results/<date>-<time>-<workflow>/`, with `-2` added if that name is taken. In it:
 - `runs.jsonl` has one line per run: the test, setting, repeat, run record, state and scores.

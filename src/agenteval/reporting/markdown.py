@@ -114,6 +114,7 @@ def _record(runs: list[Run]) -> list[str]:
             ("model", run.record.model),
             ("adapter", run.record.adapter_version),
             ("state from", run.record.state_from),
+            ("tool calls from", run.record.tools_from),
         ):
             fields.setdefault(name, set()).add(str(value) if value is not None else "—")
     lines = ["", "## Run record", "", "| | |", "| --- | --- |"]
