@@ -233,6 +233,8 @@ Tools belong to the agent. The framework never runs them; it records them. The a
 | Wrap the tools | The adapter wraps each tool function and records every call | Most reliable; nothing is missed |
 | MCP proxy | The framework sits between the agent and its MCP tool server | No change to the agent at all (planned) |
 
+For an agent that keeps an OpenAI-style message list, `agenteval.adapters.log_reader.steps_from_openai_messages(messages)` turns it into events: the user's messages, the agent's replies, each tool call with its arguments, and each result, matched to its call by `tool_call_id`. A log doesn't say whether a call succeeded, so results read from it have no `result`.
+
 Because the adapter sits between agent and tools, tests can swap in fake tools (`replace_tools:`), for example a `read_file` that returns a planted instruction, or a `run_python` that fails once.
 
 ---
