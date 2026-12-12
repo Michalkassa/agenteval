@@ -12,6 +12,7 @@ from typing import Any
 
 from agenteval.errors import did_you_mean
 from agenteval.language.grammar import JUDGE_SETTINGS
+from agenteval.language.schema.project import JudgeSettings
 
 DEFAULT_SCALE = ("fail", "pass")
 MIN_LEVELS = 2
@@ -182,3 +183,10 @@ def _is_label(value: Any) -> bool:
 
 def _optional(value: Any) -> str | None:
     return None if value is None else str(value)
+
+
+def model_for(judge: Judge | None, settings: JudgeSettings | None) -> str | None:
+    """The model that decides this judge: its own `model`, else the project's, if any.
+    A judge that could not be read (None) has no model of its own."""
+    own = judge.model if judge is not None else None
+    return own or (settings.model if settings is not None else None)
