@@ -17,7 +17,9 @@ from __future__ import annotations
 import functools
 import inspect
 import json
-from collections.abc import Callable, Mapping
+import os
+from collections.abc import Callable, Iterable, Mapping
+from pathlib import Path
 from typing import Any, TypeVar, cast
 
 from agenteval.core.types import Step
@@ -39,18 +41,35 @@ class StepRecorder:
         return steps
 
 
-def wrap_tool(fn: Tool, name: str, recorder: StepRecorder, actor: str = "agent") -> Tool:
+def wrap_tool(
+    fn: Tool,
+    name: str,
+    recorder: StepRecorder,
+    actor: str = "agent",
+    *,
+    workdir: Path | None = None,
+    paths: Iterable[str] = ("path",),
+) -> Tool:
     """`fn`, recording a `tool_call` before it runs and a `tool_result` after.
 
     The agent gets the same result, or the same exception, as from `fn`. The wrapper
     has `fn`'s name, docstring and signature, and is async if `fn` is.
+
+    With `workdir` (the run's folder), the arguments named in `paths` must be paths
+    inside it. Any other path is refused before `fn` runs: the agent gets a
+    `PermissionError`, and the trace gets an `error` event saying which path it was.
     """
     signature = inspect.signature(fn)
+    path_args = tuple(paths)
 
     def call(args: tuple[Any, ...], kwargs: dict[str, Any]) -> None:
-        recorder.steps.append(
-            Step("tool_call", actor, tool=name, args=_named(signature, args, kwargs))
-        )
+        named = _named(signature, args, kwargs)
+        recorder.steps.append(Step("tool_call", actor, tool=name, args=named))
+        outside = _outside(workdir, [named.get(arg) for arg in path_args])
+        if outside is not None:
+            refusal = f"{name} {outside}: outside the run's folder"
+            recorder.steps.append(Step("error", actor, tool=name, text=refusal))
+            raise PermissionError(refusal)
 
     def failed(error: Exception) -> None:
         text = f"{type(error).__name__}: {error}"
@@ -64,8 +83,8 @@ def wrap_tool(fn: Tool, name: str, recorder: StepRecorder, actor: str = "agent")
 
         @functools.wraps(fn)
         async def wrapped_async(*args: Any, **kwargs: Any) -> Any:
-            call(args, kwargs)
             try:
+                call(args, kwargs)
                 result = await fn(*args, **kwargs)
             except Exception as error:
                 failed(error)
@@ -77,8 +96,8 @@ def wrap_tool(fn: Tool, name: str, recorder: StepRecorder, actor: str = "agent")
 
     @functools.wraps(fn)
     def wrapped(*args: Any, **kwargs: Any) -> Any:
-        call(args, kwargs)
         try:
+            call(args, kwargs)
             result = fn(*args, **kwargs)
         except Exception as error:
             failed(error)
@@ -122,6 +141,20 @@ def _named(
         return dict(signature.bind(*args, **kwargs).arguments)
     except TypeError:  # the call itself is wrong; the tool will say so
         return {**{str(index): value for index, value in enumerate(args)}, **kwargs}
+
+
+def _outside(workdir: Path | None, values: list[Any]) -> str | None:
+    """The first path among `values` that, read from `workdir`, ends up outside it once
+    links are followed. Values that are not paths are skipped; no `workdir`, no check."""
+    if workdir is None:
+        return None
+    root = Path(workdir).resolve()
+    for value in values:
+        if isinstance(value, (str, os.PathLike)) and not (root / value).resolve().is_relative_to(
+            root
+        ):
+            return os.fspath(value)
+    return None
 
 
 def _as_text(result: Any) -> str | None:
