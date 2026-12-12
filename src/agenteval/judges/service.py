@@ -1,7 +1,7 @@
 """Judge service (design 4.1, 14).
 
-One call per judge check, with rubric and allowed context; cached by
-(rubric, inputs) hash; explanations stored. Judges use a different model
+One call per judge check, with its criteria and allowed context; cached by
+(criteria, inputs) hash; explanations stored. Judges use a different model
 from the agent's, so the agent never marks its own work (design 7).
 """
 
@@ -16,7 +16,7 @@ from agenteval.evaluation.matchers import MatchResult
 
 @dataclass
 class JudgeRequest:
-    rubric: str
+    criteria: str
     subject: Any
     context: dict[str, Any]
     scale: str | None = None

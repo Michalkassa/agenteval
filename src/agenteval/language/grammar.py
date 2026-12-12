@@ -62,17 +62,10 @@ MATCHERS = {
     "comparison": ("gap_to", "ratio_to", "no_drop_vs"),
 }
 ALL_MATCHERS = frozenset(op for ops in MATCHERS.values() for op in ops)
-MATCHER_MODIFIERS = (
-    "case_sensitive",
-    "threshold",
-    "tolerance",
-    "min",
-    "max",
-    "rubric",
-    "scale",
-    "model",
-    "examples",
-)
+MATCHER_MODIFIERS = ("case_sensitive", "threshold", "tolerance", "min", "max")
+
+# 6.16 Judge settings, under `judge` in its long form
+JUDGE_SETTINGS = ("criteria", "task", "scale", "pass", "examples", "model")
 
 # 6.9 Combinators
 COMBINATORS = ("all", "any", "none", "not", "at_least", "at_most", "exactly", "if")
