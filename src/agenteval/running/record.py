@@ -18,6 +18,7 @@ def make_record(agent_root: Path, config: dict[str, Any], adapter: object, seed:
     """The record for one run. `config` is the agent file's config with any `vary` applied."""
     model = config.get("model")
     version = getattr(adapter, "version", None)
+    tools_from = getattr(adapter, "tools_from", None)
     return RunRecord(
         agent_commit=agent_commit(agent_root),
         model=str(model) if model is not None else None,
@@ -25,6 +26,7 @@ def make_record(agent_root: Path, config: dict[str, Any], adapter: object, seed:
         adapter_version=str(version) if version is not None else None,
         seed=seed,
         framework_version=__version__,
+        tools_from=str(tools_from) if tools_from is not None else None,
     )
 
 

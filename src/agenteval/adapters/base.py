@@ -34,6 +34,9 @@ class AdapterInUse(RuntimeError):
 
 class BaseAdapter(ABC):
     version: str = "0"
+    # Where the agent's tool events come from, kept in the run record (design 5.1): "log"
+    # for its own log or message history, "wrapped" for tools wrapped by the adapter.
+    tools_from: str | None = None
     _running: bool = False  # between start() and stop()
     steps_taken: int
     tokens_used: int
