@@ -2,3 +2,7 @@ project: NAME
 agent_root: ..                 # the agent's repository, from this folder
 results: results               # where results go, from this folder
 canary: CANARY   # a run that reads the tests or results shows this, and is marked contaminated
+# judge:                         # the model that decides judge checks (design 6.16)
+#   model: llama3.1:8b            # never the agent's own model: it would mark its own work
+#   url: http://localhost:11434/v1   # any OpenAI-compatible server; this is Ollama's
+#   api_key_env: JUDGE_API_KEY    # the environment variable holding a key, if the server needs one

@@ -974,13 +974,14 @@ A score judge's task, unless one is written, is "Decide how well the answer meet
 ```yaml
 project: meta-statistician
 judge:
-  model: qwen3.5:9b
+  model: llama3.1:8b                 # not the agent's own model (qwen3.5:9b), which would mark its own work
   url: http://localhost:11434/v1     # any OpenAI-compatible server; Ollama's is the default
   api_key_env: JUDGE_API_KEY         # the environment variable holding a key, if the server needs one
 ```
 
 - Requests go to `<url>/chat/completions` with temperature 0. The key is read from the environment and never written to results.
-- `model` on a check overrides the project's.
+- `model` on a check overrides the project's. `api_key_env` must be a variable name (letters, digits and `_`); a key pasted there by mistake is a problem whose message never repeats it.
+- `agenteval init` writes this section commented out.
 - A judge model that is the agent's own (its `config` → `model`, or a value `vary` gives it) is a validation error, since the agent would be marking its own work (7).
 - Without a judge model, a judge check is an error that says how to set one.
 

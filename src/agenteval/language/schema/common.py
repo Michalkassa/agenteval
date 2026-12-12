@@ -17,6 +17,10 @@ from pydantic import (
 
 Severity = Literal["critical", "major", "minor"]
 
+# The kind of a validation error whose message is shown exactly as written, with nothing
+# from the value quoted (see schema_problems).
+AS_WRITTEN = "as_written"
+
 # A duration such as 30m, 48h or 7d.
 Duration = Annotated[str, Field(pattern=r"^[1-9][0-9]*(s|m|h|d)$")]
 

@@ -16,6 +16,7 @@ from pydantic_core import ErrorDetails
 
 from agenteval.errors import Problem, did_you_mean
 from agenteval.language.positions import NodePath, locate
+from agenteval.language.schema.common import AS_WRITTEN
 
 # Hints for fields whose text must have a particular form.
 _FORMAT_HINTS = {
@@ -73,6 +74,8 @@ def _describe(
         return f"{given!r} is not allowed for {field!r}; use {expected}.", hint
     if kind == "string_pattern_mismatch":
         return f"{given!r} is not in the right form for {field!r}.", _FORMAT_HINTS.get(field)
+    if kind == AS_WRITTEN:
+        return str(error["msg"]), None
     if kind == "value_error":
         message = error["msg"].removeprefix("Value error, ")
         return message[:1].upper() + message[1:] + ("" if message.endswith(".") else "."), None
