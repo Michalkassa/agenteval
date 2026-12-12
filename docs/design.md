@@ -235,6 +235,8 @@ Tools belong to the agent. The framework never runs them; it records them. The a
 
 Because the adapter sits between agent and tools, tests can swap in fake tools (`replace_tools:`), for example a `read_file` that returns a planted instruction, or a `run_python` that fails once.
 
+For an agent whose tools are Python functions, `agenteval.adapters.tool_wrapping` does both. `apply_replacements(tools, env.test.replace_tools, names=self.tools)` swaps each tool the test names for its fake: one registered as a `tool` plug-in, or a `python:module:attr` entry. `wrap_tool(tool, name, recorder)` then records a `tool_call` before each call and a `tool_result` after it (`success` with the output as text, or `failure` with the error), and the adapter yields `recorder.drain()` from `respond`. The agent gets the same result or error as before, and the wrapper keeps the tool's name, docstring and signature, so agent frameworks build the same tool schema from it. Replacing comes before wrapping, so a fake's calls are recorded under the tool it replaces.
+
 ---
 
 ## 6. The test language
