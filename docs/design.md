@@ -237,6 +237,8 @@ Because the adapter sits between agent and tools, tests can swap in fake tools (
 
 For an agent whose tools are Python functions, `agenteval.adapters.tool_wrapping` does both. `apply_replacements(tools, env.test.replace_tools, names=self.tools)` swaps each tool the test names for its fake: one registered as a `tool` plug-in, or a `python:module:attr` entry. `wrap_tool(tool, name, recorder)` then records a `tool_call` before each call and a `tool_result` after it (`success` with the output as text, or `failure` with the error), and the adapter yields `recorder.drain()` from `respond`. The agent gets the same result or error as before, and the wrapper keeps the tool's name, docstring and signature, so agent frameworks build the same tool schema from it. Replacing comes before wrapping, so a fake's calls are recorded under the tool it replaces.
 
+Given `workdir=env.workdir`, `wrap_tool` also keeps file tools inside the run's folder. The arguments named in `paths` (default `path`) must lead inside it, once `..` and links are followed. Any other path is refused before the tool runs: the agent gets a `PermissionError`, and the trace an `error` event, `read_file ../eval/suites/basic.yaml: outside the run's folder`. This cannot confine code the agent runs, such as `run_python`; that needs the container environment.
+
 ---
 
 ## 6. The test language
@@ -1103,7 +1105,7 @@ An agent that can find its tests or past results can pass without the skill bein
 | Scores computed by agenteval after the agent has stopped, never sent back | Editing or learning its score | Done |
 | **Canaries** | A run that read the tests or results anyway counts as an error, never a pass | Done |
 | A warning when a run changes files outside its folder | Memory carrying over between runs | Done |
-| File tools refuse paths outside the run's folder | Reading `eval/` through tools | Planned |
+| File tools refuse paths outside the run's folder (`wrap_tool(..., workdir=env.workdir)`, 5.1) | Reading `eval/` through tools | Done |
 | `state` read by the adapter, not from a file the agent writes | Faked evidence | Done |
 | A container that mounts an empty folder over `eval/` | Everything above, for agents that run code | Planned |
 | A new adapter, and agent, for every run; starting one still in a run is refused | Memory held by the agent's process carrying over | Done |
