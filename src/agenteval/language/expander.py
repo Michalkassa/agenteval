@@ -19,6 +19,7 @@ from pydantic import BaseModel
 
 from agenteval.core.types import Test
 from agenteval.errors import Location, Problem, did_you_mean, unknown_word
+from agenteval.judges.spec import read_judge
 from agenteval.language.grammar import (
     COMBINATOR_PARTS,
     COMBINATORS,
@@ -493,7 +494,9 @@ class _Expansion:
             here = (*at, key)
             word = self.lookup(key, trail, "matcher")
             if word is None:
-                if key in _SUBJECT_VALUED:
+                if key == "judge":
+                    out[key] = self.judge(value, here, trail)
+                elif key in _SUBJECT_VALUED:
                     out[key] = self.subject_value(value, here, trail)
                 else:
                     out[key] = self.matchers(value, here, trail)
@@ -520,6 +523,13 @@ class _Expansion:
                     continue
                 out[k] = v
         return out
+
+    def judge(self, node: Any, at: NodePath, trail: _Trail) -> Any:
+        """A judge, kept as written; its mistakes are reported where they are written."""
+        if not self.placeholders:  # `explain` leaves `$name`s, which no scale holds
+            for problem in read_judge(node)[1]:
+                self.report((*at, *problem.at), trail, problem.message, problem.hint)
+        return node
 
     def subject_value(self, node: Any, at: NodePath, trail: _Trail) -> Any:
         """The value of `found_in`, `gap_to` or `ratio_to`: a subject, last part as value."""
@@ -796,6 +806,7 @@ def built_in(word: str) -> str | None:
         (grammar.EVENT_FIELDS, "an event field, in an event pattern (design 6.10)"),
         (grammar.SCORING_FIELDS, "a scoring field, beside a check (design 6.12)"),
         (grammar.MATCHER_MODIFIERS, "a matcher setting, beside a matcher (design 6.8)"),
+        (grammar.JUDGE_SETTINGS, "a judge setting, under judge (design 6.16)"),
     ]
     found = [what for words, what in kinds if word in words]
     found += [
