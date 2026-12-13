@@ -1487,11 +1487,12 @@ v0.1 to v0.3 line up with the Meta-Statistician's checkpoints CP1 to CP3.
 
 | Item | Assumption | To confirm |
 | --- | --- | --- |
-| Meta-Statistician entry point | Seen in the D2 repository: `runner.run(role, message, model)` sends one message to one role (`agents/<role>.md` as the system prompt) and returns the reply. There is no memory between calls and no tools yet; only `coordinator` is filled in. The adapter in `D2-Meta-Statistician/eval/adapter.py` keeps the conversation and calls it | How roles hand off to each other and how tool calls will be reported once `tools/` has functions |
-| Meta-Statistician tools | Python functions in `D2-Meta-Statistician/tools/` (empty so far), wrapped by the adapter (5.1); the names in the examples (`fs_read`, `python_exec`, `model_store.save`) are placeholders | Real tool names |
-| Model state | The adapter can report the final model's features as `state` → `model` → `features` | What state the agent exposes |
-| Data files | Task files for GT-01 to GT-06 under `D2-Meta-Statistician/eval/tasks/` (empty so far) | Datasets the team will provide |
-| Model hosting | Ollama on the same machine (`OLLAMA_URL`, default model `qwen3.5:9b`), as `runner.py` uses today. Judges reach any OpenAI-compatible server, and Ollama serves one at `/v1` | Judge model choice, which must differ from the agent's |
+| Meta-Statistician entry point | Confirmed (D2 PR #36): `runner.run(role, message, model)` sends one message to one role (`agents/<role>.md` plus `context.md` as the system prompt) and has no memory. All five roles are written. The adapter, `AmsAdapter` in `D2-Meta-Statistician/eval/adapter.py`, keeps the conversation, sends each message to the role set in the agent file's `config` (the Coordinator by default), and names the input files in the first message. It runs the agents in agenteval's process, which is safe while they have no tools | How roles hand off to each other, once they do it in code |
+| Meta-Statistician tools | Confirmed: none yet; `D2-Meta-Statistician/tools/` is empty, so runs hold only messages. The names in the examples (`fs_read`, `python_exec`, `model_store.save`) stay placeholders. Once tools exist they are wrapped by the adapter (5.1) or the agent runs as its own process | Real tool names, when the team writes them |
+| Model state | Confirmed: the agent exposes no state yet, so checks use `output` and `messages`. With tools, the adapter can report the final model's features as `state` → `model` → `features` | What state the tools will write |
+| Data files | Decided: small synthetic datasets with each GT-01 to GT-06 problem planted, under `D2-Meta-Statistician/eval/tasks/`, until the team has real ones | The team's real datasets |
+| Model hosting | Confirmed: Ollama on the same machine (`OLLAMA_URL`); the agents use `qwen3.5:9b` (`qwen3.5:4b` on a laptop). The judge is `llama3.1:8b` on Ollama's OpenAI-compatible server (`judge` in `eval/agenteval.yaml`), never the agents' own model | — |
+| agenteval in the agent's repository | Decided: a plain copy in `eval/agenteval/` with a `VERSION` file, not a git submodule, because agenteval's repository uses SHA-256 commit IDs and the D2 one SHA-1 (#197) | — |
 | Cluster | Runners deferred; the UCL cluster scheduler (Slurm or SGE) is unconfirmed | Scheduler, when runners are added |
 | Numbers in examples | Run counts and scores in this document are illustrative | Real results once built |
 
