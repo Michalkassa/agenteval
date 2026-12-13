@@ -1,4 +1,4 @@
-"""A judge as written: criteria, task, scale, pass level and examples (design 6.16).
+"""A judge as written: criteria, task, scale, pass level, examples and reference (design 6.16).
 
 `judge: <criteria>` is the short form, on the scale `fail`, `pass`. The long form is a
 mapping of the settings in `JUDGE_SETTINGS`. `read_judge` reads either into a `Judge`
@@ -7,7 +7,8 @@ and lists every mistake in it, each at its path below `judge`.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from pathlib import Path
 from typing import Any
 
 from agenteval.errors import did_you_mean
@@ -31,6 +32,13 @@ class Level:
 
 
 @dataclass(frozen=True)
+class FromFile:
+    """An answer written in a file, at its path from the project folder."""
+
+    path: str
+
+
+@dataclass(frozen=True)
 class Example:
     """A verdict shown to the judge in its prompt, with its reason."""
 
@@ -39,6 +47,7 @@ class Example:
     verdict: str
     input: str | None = None
     reason: str | None = None
+    reference: str | None = None
 
 
 @dataclass(frozen=True)
@@ -51,6 +60,8 @@ class Judge:
     task: str | None = None
     examples: tuple[Example, ...] = ()
     model: str | None = None
+    reference: str | FromFile | None = None
+    """The answer to agree with, which makes a reference judge."""
 
 
 @dataclass(frozen=True)
@@ -82,6 +93,8 @@ def read_judge(value: Any) -> tuple[Judge | None, list[JudgeProblem]]:
         problems.append(_off_scale(("pass",), "pass", pass_level, labels))
     examples, found = _examples(value.get("examples", {}), labels)
     problems += found
+    reference, found = _reference(value.get("reference"))
+    problems += found
     if problems:
         return None, problems
     return Judge(
@@ -91,6 +104,7 @@ def read_judge(value: Any) -> tuple[Judge | None, list[JudgeProblem]]:
         task=_optional(value.get("task")),
         examples=examples,
         model=_optional(value.get("model")),
+        reference=reference,
     ), []
 
 
@@ -166,9 +180,33 @@ def _examples(value: Any, labels: list[str]) -> tuple[tuple[Example, ...], list[
                 verdict=verdict,
                 input=_optional(example.get("input")),
                 reason=_optional(example.get("reason")),
+                reference=_optional(example.get("reference")),
             )
         )
     return tuple(examples), problems
+
+
+def _reference(value: Any) -> tuple[str | FromFile | None, list[JudgeProblem]]:
+    """Text, or `file:` and a path from the project folder."""
+    if value is None:
+        return None, []
+    if _is_label(value):
+        return str(value), []
+    if isinstance(value, dict) and list(value) == ["file"] and isinstance(value["file"], str):
+        return FromFile(value["file"]), []
+    message = "a reference answer is text, or file: and a path from the project folder."
+    return None, [JudgeProblem(("reference",), message)]
+
+
+def load_files(judge: Judge, project: Path) -> Judge:
+    """`judge` with a `file:` answer replaced by the file's text, read from `project`.
+
+    The file's final newlines are dropped. The file is only read, never copied anywhere.
+    """
+    if not isinstance(judge.reference, FromFile):
+        return judge
+    text = (project / judge.reference.path).read_text(encoding="utf-8")
+    return replace(judge, reference=text.rstrip("\n"))
 
 
 def _off_scale(at: SettingPath, what: str, label: str, labels: list[str]) -> JudgeProblem:
