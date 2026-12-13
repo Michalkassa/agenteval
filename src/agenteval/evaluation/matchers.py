@@ -171,9 +171,12 @@ def _match_where(actual: Any, spec: dict[str, Any]) -> MatchResult:
 
 
 def combine(results: list[MatchResult]) -> MatchResult:
-    """One result for several: any error makes an error, otherwise any fail a fail."""
+    """One result for several: any error makes an error, otherwise any fail a fail.
+    A single result stands as it is, so a judge's place on its scale is kept as the value."""
     if not results:
         return passed("nothing to check")
+    if len(results) == 1:
+        return results[0]
     explanation = "; ".join(r.explanation for r in results)
     if any(r.error for r in results):
         return error("; ".join(r.explanation for r in results if r.error))

@@ -49,5 +49,5 @@ def test_a_reference_file_that_is_gone_is_an_error_and_the_model_is_not_asked(
         None,
         "the reference file 'answers/gt-01.md' does not exist.",
     )
-    assert judged is None
+    assert judged == ()
     assert model.prompts == []

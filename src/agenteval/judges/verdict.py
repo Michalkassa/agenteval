@@ -17,15 +17,18 @@ from agenteval.judges.spec import Judge
 
 QUOTED = 200  # characters of an unreadable reply quoted in the error
 FENCE = re.compile(r"```(?:json)?[ \t]*\n(.*?)```", re.DOTALL)
+# What a compare verdict says about the run's answer: as answer A, then as answer B.
+FOR_RUN = (
+    {"A": "better", "B": "worse", "TIE": "tie"},
+    {"A": "worse", "B": "better", "TIE": "tie"},
+)
 
 
 def read_verdict(judge: Judge, reply: str) -> MatchResult:
     """Pass, fail or error from the judge model's `reply`, explained by its verdict and reason."""
-    if not reply.strip():
-        return error("the judge gave no reply.")
-    data = _json(reply)
-    if not isinstance(data, dict) or "verdict" not in data:
-        return error(f"the judge's reply is not JSON with a verdict: {reply[:QUOTED]!r}")
+    data = _reply(reply)
+    if isinstance(data, MatchResult):
+        return data
     labels = [level.label for level in judge.scale]
     place = _place(data["verdict"], labels)
     if place is None:
@@ -38,6 +41,46 @@ def read_verdict(judge: Judge, reply: str) -> MatchResult:
         explanation += f": {data['reason']}"
     passes = place >= labels.index(judge.pass_level)
     return MatchResult(passes, place / (len(labels) - 1), explanation)
+
+
+def read_comparison(judge: Judge, replies: list[str]) -> MatchResult:
+    """Pass, fail or error from a compare judge's two replies: the first with the run's
+    answer as A, the second with it as B. The same verdict both ways stands; one that
+    changes with the order is a tie, since the model only preferred a place."""
+    verdicts = []
+    for swapped, reply in enumerate(replies):
+        data = _reply(reply)
+        if isinstance(data, MatchResult):
+            return data
+        label = FOR_RUN[swapped].get(str(data["verdict"]).strip().upper())
+        if label is None:
+            return error(f"the judge's verdict {str(data['verdict'])!r} is not A, B or tie.")
+        verdicts.append((label, data.get("reason")))
+    (first, reason), (second, _) = verdicts
+    if first == second:
+        label, note = first, " both ways" + (f": {reason}" if reason else "")
+    else:
+        label = "tie"
+        note = (
+            f": the verdict changed with the order: {first} with the run's answer as A, "
+            f"{second} with it as B"
+        )
+    labels = [level.label for level in judge.scale]
+    place = labels.index(label)
+    passes = place >= labels.index(judge.pass_level)
+    return MatchResult(
+        passes, place / (len(labels) - 1), f"{label} ({place + 1} of {len(labels)}){note}"
+    )
+
+
+def _reply(reply: str) -> dict[str, Any] | MatchResult:
+    """The JSON object in `reply`, or the error saying why it has no verdict."""
+    if not reply.strip():
+        return error("the judge gave no reply.")
+    data = _json(reply)
+    if not isinstance(data, dict) or "verdict" not in data:
+        return error(f"the judge's reply is not JSON with a verdict: {reply[:QUOTED]!r}")
+    return data
 
 
 def _json(reply: str) -> Any:

@@ -19,7 +19,7 @@ from agenteval.evaluation.transforms import apply as apply_transform
 from agenteval.judges import client
 from agenteval.judges.prompt import build_prompt
 from agenteval.judges.spec import FromFile, load_files, model_for, read_judge
-from agenteval.judges.verdict import read_verdict
+from agenteval.judges.verdict import read_comparison, read_verdict
 from agenteval.language.schema.project import JudgeSettings
 
 Ask = Callable[[str, str, JudgeSettings], str]  # (prompt, model, settings) → the reply
@@ -37,22 +37,31 @@ class JudgeService:
         self.ask = ask  # a fake model in tests, never the network
         self.project = project or Path.cwd()  # where a judge's `file:` answers are read from
 
-    def judge(self, value: Any, subject: Any, input: str) -> tuple[MatchResult, Judged | None]:
-        """The verdict of the judge written as `value` on `subject`, and the call made, if any."""
+    def judge(self, value: Any, subject: Any, input: str) -> tuple[MatchResult, tuple[Judged, ...]]:
+        """The verdict of the judge written as `value` on `subject`, and the calls made.
+
+        A compare judge is asked twice, with the answers swapped, so a model that prefers
+        whichever answer it reads first cannot decide the verdict."""
         judge, problems = read_judge(value)
         if judge is None:
-            return error(f"the judge is written wrong: {problems[0].message}"), None
+            return error(f"the judge is written wrong: {problems[0].message}"), ()
         model = model_for(judge, self.settings)
         if model is None:
-            return error(NO_MODEL), None
+            return error(NO_MODEL), ()
         for answer, what in ((judge.reference, "reference"), (judge.compare, "compare")):
             if isinstance(answer, FromFile) and not (self.project / answer.path).is_file():
-                return error(f"the {what} file {answer.path!r} does not exist."), None
+                return error(f"the {what} file {answer.path!r} does not exist."), ()
         judge = load_files(judge, self.project)
-        prompt = build_prompt(judge, input, apply_transform("text", subject))
-        judged = Judged(model, hashlib.sha256(prompt.encode()).hexdigest())
-        try:
-            reply = self.ask(prompt, model, self.settings or JudgeSettings())
-        except client.JudgeError as failed:
-            return error(str(failed)), judged
-        return read_verdict(judge, reply), judged
+        text = apply_transform("text", subject)
+        replies: list[str] = []
+        calls: list[Judged] = []
+        for swapped in (False, True) if judge.compare is not None else (False,):
+            prompt = build_prompt(judge, input, text, swapped)
+            calls.append(Judged(model, hashlib.sha256(prompt.encode()).hexdigest()))
+            try:
+                replies.append(self.ask(prompt, model, self.settings or JudgeSettings()))
+            except client.JudgeError as failed:
+                return error(str(failed)), tuple(calls)
+        if judge.compare is not None:
+            return read_comparison(judge, replies), tuple(calls)
+        return read_verdict(judge, replies[0]), tuple(calls)
