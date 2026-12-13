@@ -980,6 +980,7 @@ judge:
 ```
 
 - Requests go to `<url>/chat/completions` with temperature 0. The key is read from the environment and never written to results.
+- A variable named by `api_key_env` that is not set, a server that can't be reached, an HTTP error, no answer within the timeout (120 seconds), or a body without `choices` → `message` → `content` is an error naming the url, never a pass or a fail. Errors quote at most 200 characters of the server's body, with the key blanked out.
 - `model` on a check overrides the project's. `api_key_env` must be a variable name (letters, digits and `_`); a key pasted there by mistake is a problem whose message never repeats it.
 - `agenteval init` writes this section commented out.
 - A judge model that is the agent's own (its `config` → `model`, or a value `vary` gives it) is a validation error, since the agent would be marking its own work (7).
