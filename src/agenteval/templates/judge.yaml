@@ -1,0 +1,46 @@
+# A judge word (design 6.16): a matcher word whose body is a judge. Use it under a subject:
+#
+#   expect:
+#     on-topic:
+#       output:
+#         NAME:
+#           topic: refunds
+#
+# `agenteval explain NAME` prints the prompt it builds, without asking the model.
+define:
+  NAME:
+    is: matcher
+    description: One line on what the judge decides; becomes the generated documentation.
+    params:
+      topic: text  # written as $topic anywhere in the judge
+    body:
+      judge:
+        # What the judge decides; leave it out for "Decide how well the answer meets the criteria."
+        task: Decide how relevant the answer is to the user's question about $topic.
+        criteria: Answers the question asked about $topic, and nothing else.  # what a good answer does
+        scale:  # the levels, worst first; leave it out for fail, pass
+          - off-topic
+          - partly
+          - relevant
+        pass: relevant  # the lowest level that passes; leave it out for the best level
+        examples:  # at least one for each level, with the reason; they go into the prompt
+          answers-it:
+            input: How long do I have to ask for a refund?
+            answer: You can ask for a refund within 30 days of buying.
+            verdict: relevant
+            reason: It answers the question asked, and only that.
+          drifts:
+            input: How long do I have to ask for a refund?
+            answer: Refunds go back to your card. We also sell gift cards.
+            verdict: partly
+            reason: It is about refunds, but it never says how long.
+          elsewhere:
+            input: How long do I have to ask for a refund?
+            answer: Our shop opens at nine.
+            verdict: off-topic
+            reason: It says nothing about refunds.
+        # reference:  # an answer to agree with, as text or `file:` a path; makes a reference judge
+        #   file: answers/refunds.md
+        # compare:  # another answer to weigh against; the scale is then worse, tie, better
+        #   file: answers/last-release.md
+        # model: llama3.1:8b  # the judge model for this word, if not the one in agenteval.yaml
