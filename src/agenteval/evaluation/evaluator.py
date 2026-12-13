@@ -54,9 +54,8 @@ class Evaluator:
             return
 
         def judge(value: Any, subject: Any) -> MatchResult:
-            result, call = service.judge(value, subject, run.test.message or "")
-            if call is not None:
-                judged.append(call)
+            result, calls = service.judge(value, subject, run.test.message or "")
+            judged.extend(calls)
             return result
 
         token = JUDGE.set(judge)
