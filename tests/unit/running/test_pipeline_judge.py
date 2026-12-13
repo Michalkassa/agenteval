@@ -96,3 +96,24 @@ def test_without_a_judge_model_the_judge_check_is_an_error_saying_how_to_set_one
         "output: no judge model is set: set one under judge → model in agenteval.yaml, "
         "or as model on the judge."
     )
+
+
+def test_a_reference_file_reaches_the_judge_during_a_run(
+    eval_folder: Path, judge_server: tuple[str, list[dict[str, Any]]]
+) -> None:
+    url, requests = judge_server
+    project = eval_folder / "agenteval.yaml"
+    project.write_text(project.read_text() + f"judge:\n  model: llama3.1:8b\n  url: {url}\n")
+    (eval_folder / "answers").mkdir()
+    (eval_folder / "answers" / "expected.md").write_text("I can answer questions.\n")
+    suite = eval_folder / "suites" / "smoke.yaml"
+    suite.write_text(
+        suite.read_text()
+        + "      agrees:\n        output:\n          judge:\n"
+        + "            criteria: Agrees with the reference answer\n"
+        + "            reference:\n              file: answers/expected.md\n"
+    )
+    code, lines, _ = run_quick(eval_folder)
+    assert code == 0, lines
+    prompts = [request["messages"][0]["content"] for request in requests]
+    assert any("Reference answer:\n<<<\nI can answer questions.\n>>>" in p for p in prompts)
