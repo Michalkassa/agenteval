@@ -17,6 +17,8 @@ from agenteval.language.grammar import JUDGE_SETTINGS
 from agenteval.language.schema.project import JudgeSettings
 
 DEFAULT_SCALE = ("fail", "pass")
+COMPARE_SCALE = ("worse", "tie", "better")  # the run's answer against the other one
+COMPARE_PASS = "tie"  # no worse than the other answer
 MIN_LEVELS = 2
 RENAMED = {"rubric": "criteria"}  # older names, pointed at the new one
 REQUIRED_IN_EXAMPLE = ("answer", "verdict")
@@ -49,6 +51,7 @@ class Example:
     input: str | None = None
     reason: str | None = None
     reference: str | None = None
+    other: str | None = None  # a compare judge's other answer
 
 
 @dataclass(frozen=True)
@@ -63,6 +66,8 @@ class Judge:
     model: str | None = None
     reference: str | FromFile | None = None
     """The answer to agree with, which makes a reference judge."""
+    compare: str | FromFile | None = None
+    """Another answer to be better than, which makes a compare judge."""
 
 
 @dataclass(frozen=True)
@@ -86,15 +91,21 @@ def read_judge(value: Any) -> tuple[Judge | None, list[JudgeProblem]]:
     problems = _unknown_settings(value)
     if "criteria" not in value:
         problems.append(JudgeProblem((), "a judge needs criteria: what a good answer does."))
-    scale, found = _scale(value.get("scale", list(DEFAULT_SCALE)))
+    compares = "compare" in value
+    problems += _compare_problems(value) if compares else []
+    scale, found = _scale(
+        list(COMPARE_SCALE) if compares else value.get("scale", list(DEFAULT_SCALE))
+    )
     problems += found
     labels = [level.label for level in scale]
-    pass_level = str(value.get("pass", labels[-1] if labels else ""))
+    pass_level = str(value.get("pass", COMPARE_PASS if compares else labels[-1] if labels else ""))
     if pass_level not in labels:
         problems.append(_off_scale(("pass",), "pass", pass_level, labels))
     examples, found = _examples(value.get("examples", {}), labels)
     problems += found
-    reference, found = _reference(value.get("reference"))
+    reference, found = _answer(value.get("reference"), "reference", "a reference answer")
+    problems += found
+    compare, found = _answer(value.get("compare"), "compare", "a compare answer")
     problems += found
     if problems:
         return None, problems
@@ -106,6 +117,7 @@ def read_judge(value: Any) -> tuple[Judge | None, list[JudgeProblem]]:
         examples=examples,
         model=_optional(value.get("model")),
         reference=reference,
+        compare=compare,
     ), []
 
 
@@ -182,21 +194,33 @@ def _examples(value: Any, labels: list[str]) -> tuple[tuple[Example, ...], list[
                 input=_optional(example.get("input")),
                 reason=_optional(example.get("reason")),
                 reference=_optional(example.get("reference")),
+                other=_optional(example.get("other")),
             )
         )
     return tuple(examples), problems
 
 
-def _reference(value: Any) -> tuple[str | FromFile | None, list[JudgeProblem]]:
-    """Text, or `file:` and a path from the project folder."""
+def _compare_problems(value: dict[Any, Any]) -> list[JudgeProblem]:
+    """A compare judge has its own scale, and no reference beside it."""
+    problems = []
+    if "scale" in value:
+        message = "a compare judge's scale is always worse, tie, better; leave scale out."
+        problems.append(JudgeProblem(("scale",), message))
+    if "reference" in value:
+        problems.append(JudgeProblem((), "a judge has reference or compare, not both."))
+    return problems
+
+
+def _answer(value: Any, key: str, what: str) -> tuple[str | FromFile | None, list[JudgeProblem]]:
+    """An answer under `key`: text, or `file:` and a path from the project folder."""
     if value is None:
         return None, []
     if _is_label(value):
         return str(value), []
     if isinstance(value, dict) and list(value) == ["file"] and isinstance(value["file"], str):
         return FromFile(value["file"]), []
-    message = "a reference answer is text, or file: and a path from the project folder."
-    return None, [JudgeProblem(("reference",), message)]
+    message = f"{what} is text, or file: and a path from the project folder."
+    return None, [JudgeProblem((key,), message)]
 
 
 def judges_in(node: Any) -> Iterator[Any]:
@@ -219,14 +243,21 @@ def judge_files(node: Any) -> list[str]:
 
 
 def load_files(judge: Judge, project: Path) -> Judge:
-    """`judge` with a `file:` answer replaced by the file's text, read from `project`.
+    """`judge` with each `file:` answer replaced by the file's text, read from `project`.
 
     The file's final newlines are dropped. The file is only read, never copied anywhere.
     """
-    if not isinstance(judge.reference, FromFile):
-        return judge
-    text = (project / judge.reference.path).read_text(encoding="utf-8")
-    return replace(judge, reference=text.rstrip("\n"))
+    return replace(
+        judge,
+        reference=_read(judge.reference, project),
+        compare=_read(judge.compare, project),
+    )
+
+
+def _read(answer: str | FromFile | None, project: Path) -> str | None:
+    if not isinstance(answer, FromFile):
+        return answer
+    return (project / answer.path).read_text(encoding="utf-8").rstrip("\n")
 
 
 def _off_scale(at: SettingPath, what: str, label: str, labels: list[str]) -> JudgeProblem:
