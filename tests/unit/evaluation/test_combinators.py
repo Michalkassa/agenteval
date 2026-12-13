@@ -231,14 +231,11 @@ def test_approval_before_writing_with_no_request() -> None:
     assert (result.passed, result.explanation) == (True, "else: never: no event matches")
 
 
-def test_order_is_not_available_yet() -> None:
+def test_approval_before_writing_with_a_request_but_no_approval() -> None:
     run = recorded_run("done")
     run.trace.insert(1, Step("approval_request", "agent", text="May I write?"))
     result = check(run, APPROVAL_BEFORE_WRITING)
-    assert (result.passed, result.explanation) == (
-        None,
-        "then: the event check 'order' is not available yet",
-    )
+    assert (result.passed, result.explanation) == (False, "then: order: no event matches pattern 1")
 
 
 def test_an_unknown_key_suggests_the_closest() -> None:

@@ -68,7 +68,11 @@ def test_a_tool_the_agent_does_not_have_is_an_error_not_a_pass() -> None:
         ("count", {"tool": "read_file"}, "'count' needs the events it counts under 'of'"),
         ("count", {"of": {"tool": "read_file"}}, "'count' needs a number matcher beside 'of'"),
         ("never", {"tol": "read_file"}, "never: 'tol' is not an event field"),
-        ("order", [{"tool": "read_file"}], "the event check 'order' is not available yet"),
+        (
+            "within",
+            {"check": {"tool": "read_file"}},
+            "the event check 'within' is not available yet",
+        ),
         ("first", {"of": {"tool": "read_file"}}, "'first' needs 'of' (which events) and 'check'"),
     ],
 )

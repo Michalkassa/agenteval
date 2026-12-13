@@ -574,15 +574,15 @@ A plain value means `equals`; a map holds matchers. An event without a field doe
 
 `count` takes its pattern under `of` and a number matcher beside it (`count: of: tool: run_python, at_most: 10`). When the agent's tools are known, a pattern naming a tool the agent doesn't have makes the check an error (9.3).
 
-`first` and `last` take `of` (which events) and `check` (what the first or last of them must match). If no event matches `of`, the check fails. A plain value means `equals` at any depth, so `args: code: fit()` names the `code` argument.
+`first` and `last` take `of` (which events) and `check` (what the first or last of them must match). If no event matches `of`, the check fails. In the same way `before` fails when no event matches `then`: there is nothing to come before. A failing `order` says how far it got: `order: events 3, 4 match patterns 1 to 2, then no event matches pattern 3`. A pattern naming an argument the call doesn't have (`args: code: fit()` on a `read_file` call) doesn't match it. A plain value means `equals` at any depth, so `args: code: fit()` names the `code` argument.
 
 | Check | Passes when |
 | --- | --- |
 | `happened` | At least one event matches |
 | `never` | No event matches |
 | `count` | The number of matching events (`of`) meets a number matcher |
-| `order` | The listed patterns occur in this order, gaps allowed |
-| `before` | The `first` pattern comes before the `then` pattern |
+| `order` | The listed patterns occur in this order, gaps allowed; each event counts for one pattern only |
+| `before` | An event matches `then`, and none does before the first event matching `first` |
 | `within` | The `check` holds within so many `steps`, `turns` or `seconds` |
 | `first`, `last` | The first or last matching event (`of`) passes a `check` |
 | `until` | A `check` holds until an `event` happens |
