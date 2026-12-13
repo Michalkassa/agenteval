@@ -1,41 +1,50 @@
-"""Judge service (design 4.1, 14).
+"""Judge service: scores `judge` checks by asking the judge model (design 4.1, 6.16, 14).
 
-One call per judge check, with its criteria and allowed context; cached by
-(criteria, inputs) hash; explanations stored. Judges use a different model
-from the agent's, so the agent never marks its own work (design 7).
+For each judge check it reads the judge as written, builds its prompt from the run's
+input message and the subject as text, asks the model and reads the verdict. Every
+failure is an error, never a pass or a fail. Each call is recorded as the model and a
+hash of the prompt, which the score keeps.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-from pathlib import Path
+import hashlib
+from collections.abc import Callable
 from typing import Any
 
-from agenteval.evaluation.matchers import MatchResult
+from agenteval.core.types import Judged
+from agenteval.evaluation.matchers import MatchResult, error
+from agenteval.evaluation.transforms import apply as apply_transform
+from agenteval.judges import client
+from agenteval.judges.prompt import build_prompt
+from agenteval.judges.spec import model_for, read_judge
+from agenteval.judges.verdict import read_verdict
+from agenteval.language.schema.project import JudgeSettings
 
-
-@dataclass
-class JudgeRequest:
-    criteria: str
-    subject: Any
-    context: dict[str, Any]
-    scale: str | None = None
-    examples: list[Any] | None = None
-    model: str | None = None
+Ask = Callable[[str, str, JudgeSettings], str]  # (prompt, model, settings) → the reply
+NO_MODEL = (
+    "no judge model is set: set one under judge → model in agenteval.yaml, "
+    "or as model on the judge."
+)
 
 
 class JudgeService:
-    def __init__(self, model: str, base_url: str | None = None, cache_dir: Path | None = None):
-        self.model = model
-        self.base_url = base_url
-        self.cache_dir = cache_dir
+    def __init__(self, settings: JudgeSettings | None, ask: Ask = client.ask):
+        self.settings = settings  # the project's `judge` settings, if it has any
+        self.ask = ask  # a fake model in tests, never the network
 
-    def judge(self, request: JudgeRequest) -> MatchResult:
-        raise NotImplementedError
-
-    def similar(self, a: str, b: str, threshold: float) -> MatchResult:
-        """`similar_to` matcher."""
-        raise NotImplementedError
-
-    def cache_key(self, request: JudgeRequest) -> str:
-        raise NotImplementedError
+    def judge(self, value: Any, subject: Any, input: str) -> tuple[MatchResult, Judged | None]:
+        """The verdict of the judge written as `value` on `subject`, and the call made, if any."""
+        judge, problems = read_judge(value)
+        if judge is None:
+            return error(f"the judge is written wrong: {problems[0].message}"), None
+        model = model_for(judge, self.settings)
+        if model is None:
+            return error(NO_MODEL), None
+        prompt = build_prompt(judge, input, apply_transform("text", subject))
+        judged = Judged(model, hashlib.sha256(prompt.encode()).hexdigest())
+        try:
+            reply = self.ask(prompt, model, self.settings or JudgeSettings())
+        except client.JudgeError as failed:
+            return error(str(failed)), judged
+        return read_verdict(judge, reply), judged

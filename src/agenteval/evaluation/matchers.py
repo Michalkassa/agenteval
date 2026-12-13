@@ -787,7 +787,19 @@ def _match_compared(actual: Any, word: str, spec: dict[str, Any]) -> MatchResult
 
 MATCHERS["found_in"] = _found_in
 
-# `judge` and `similar_to` go to JudgeService (#53, #55).
+# `judge` asks the judge model through the service the evaluator sets in JUDGE (design
+# 6.16): it is given the judge as written and the subject. `similar_to` comes with #55.
+
+JudgeFn = Callable[[Any, Any], MatchResult]  # (the judge as written, the subject)
+JUDGE: ContextVar[JudgeFn | None] = ContextVar("judge", default=None)
+
+
+@matcher("judge")
+def _judge(actual: Any, expected: Any, modifiers: dict[str, Any]) -> MatchResult:
+    judge = JUDGE.get()
+    if judge is None:
+        return error("no judge service was given to the evaluator, so 'judge' cannot be checked")
+    return judge(expected, actual)
 
 
 # Change (design 6.8): `changed` and `unchanged` compare a value with what it was at

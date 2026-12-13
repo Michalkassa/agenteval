@@ -10,10 +10,13 @@ run's outcome an error, unless a failure already decided it.
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import Any
 
-from agenteval.core.types import Run, Score
+from agenteval.core.types import Judged, Run, Score
 from agenteval.evaluation.combinators import check
+from agenteval.evaluation.matchers import JUDGE, MatchResult
 from agenteval.judges.service import JudgeService
 
 COUNTS_FOR_THE_RUN = ("critical", "major")
@@ -21,7 +24,7 @@ COUNTS_FOR_THE_RUN = ("critical", "major")
 
 class Evaluator:
     def __init__(self, judges: JudgeService | None = None):
-        self.judges = judges  # LLM judges come later; checks that need one are errors until then
+        self.judges = judges  # without one, `judge` checks are errors
 
     def evaluate_run(self, run: Run) -> list[Score]:
         """Score every named check in `run.test.checks`, in the order written."""
@@ -29,8 +32,10 @@ class Evaluator:
 
     def evaluate_check(self, name: str, check_spec: dict[str, Any], run: Run) -> Score:
         """One named check: a combinator, an event check or a subject, with its scoring fields."""
+        judged: list[Judged] = []
         try:
-            result = check(run, check_spec)
+            with self._judging(run, judged):
+                result = check(run, check_spec)
         except Exception as e:  # noqa: BLE001 - a bug in one check must not lose the others
             return Score(
                 name, None, 0.0, f"the check could not be evaluated: {type(e).__name__}: {e}"
@@ -38,7 +43,27 @@ class Evaluator:
         explanation = result.explanation
         if isinstance(check_spec, dict) and check_spec.get("explain") is False:
             explanation = ""
-        return Score(name, result.passed, result.value, explanation)
+        return Score(name, result.passed, result.value, explanation, tuple(judged))
+
+    @contextmanager
+    def _judging(self, run: Run, judged: list[Judged]) -> Iterator[None]:
+        """`judge` matchers ask this evaluator's service, and each call goes into `judged`."""
+        service = self.judges
+        if service is None:
+            yield
+            return
+
+        def judge(value: Any, subject: Any) -> MatchResult:
+            result, call = service.judge(value, subject, run.test.message or "")
+            if call is not None:
+                judged.append(call)
+            return result
+
+        token = JUDGE.set(judge)
+        try:
+            yield
+        finally:
+            JUDGE.reset(token)
 
     def run_passed(self, scores: list[Score], checks: dict[str, Any]) -> bool | None:
         """False if a critical or major check failed; None if none failed but one of them

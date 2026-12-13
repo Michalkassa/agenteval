@@ -191,6 +191,7 @@ class Score:
     passed: bool | None            # None = error (for example a missing subject)
     value: float                   # 0..1, or a raw measure
     explanation: str               # shown in reports and on the review page
+    judged: tuple[Judged, ...] = ()  # each judge asked: its model and the prompt's SHA-256
 
 class Environment(Protocol):
     def reset(self, test: "Test") -> None: ...
@@ -968,6 +969,8 @@ Reply with JSON only: {"reason": "<one or two sentences>", "verdict": "<one leve
 A score judge's task, unless one is written, is "Decide how well the answer meets the criteria." Examples come after the scale, under `Examples:`, in the order written: each with its input (if it has one), answer, verdict and reason (if it has one), and without its name. The markers are `<<<` and `>>>`, made one longer at a time until they don't occur in the text they hold, so each block chooses its own. `agenteval.judges.prompt.build_prompt(judge, input, answer)` builds the prompt. A reference judge's task, unless one is written, is "Decide how well the answer agrees with the reference answer, by the criteria.", and its prompt adds the reference answer, under `Reference answer:`, between the input and the answer; an example's `reference` goes the same place in that example. `agenteval.judges.spec.load_files(judge, project)` reads a `file:` reference first, without its final newlines. A compare judge's shows answers A and B, and its verdict is `A`, `B` or `tie`.
 
 **Reading the verdict.** The reply must be JSON whose `verdict` is a level of the scale. Case and spaces don't matter, and a reply in a ```` ```json ```` fence is read from inside it. A verdict at or above `pass` passes, and one below fails. The explanation is the verdict and the judge's reason: `vague (2 of 3): names the column but never says why it leaks`. Anything else is an error, never a pass or a fail: no reply, a reply that isn't JSON, or a verdict that isn't on the scale. The error quotes the reply's first 200 characters. `agenteval.judges.verdict.read_verdict(judge, reply)` does this reading.
+
+**Scoring a judge check.** `agenteval.judges.service.JudgeService` scores each `judge` check for the evaluator. It builds the prompt from the run's input message and the subject as text (`trace` as its events in JSON), asks the model and reads the verdict, so the check passes, fails or errors like any other, with the subject before its explanation: `output: pass (2 of 2): Thanks the user.` A missing subject is an error before any model is asked, and so is a judge with no model, which says to set one under `judge` → `model` in `agenteval.yaml`. A call that fails is an error for that check only. Each score keeps the judge model and the SHA-256 of the prompt it was given.
 
 **Judge settings.** The judge model is set once, in `agenteval.yaml`:
 
