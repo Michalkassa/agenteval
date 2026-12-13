@@ -114,7 +114,7 @@ def run_workflow(path: Path, options: RunOptions, echo: Echo = print) -> int:
         options.results_dir, loaded.workflow.workflow, canary=settings.canary
     )
     agent_root = (project / settings.agent_root).resolve()
-    evaluator = Evaluator(judges=JudgeService(settings.judge))  # one judge for every run
+    evaluator = Evaluator(judges=JudgeService(settings.judge, project=project))  # for every run
     lock = threading.RLock()  # one line, one saved run at a time
 
     def say(text: str) -> None:
