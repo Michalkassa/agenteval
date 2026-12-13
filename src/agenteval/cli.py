@@ -10,6 +10,8 @@ import typer
 
 from agenteval import __version__
 from agenteval.language.grammar import FILE_KINDS
+
+NEW_KINDS = (*FILE_KINDS, "judge")  # a judge word is written in a `define:` file
 from agenteval.language.schema.project import PROJECT_FILE
 
 app = typer.Typer(help="agenteval: evaluate any AI agent.", no_args_is_help=True)
@@ -101,8 +103,8 @@ def init(folder: Annotated[Path, typer.Argument()] = Path("eval")) -> None:
 @app.command()
 def new(kind: str, name: str) -> None:
     """Write a commented starter file."""
-    if kind not in FILE_KINDS:
-        raise typer.BadParameter(f"kind must be one of {', '.join(FILE_KINDS)}")
+    if kind not in NEW_KINDS:
+        raise typer.BadParameter(f"kind must be one of {', '.join(NEW_KINDS)}")
     target = Path(PROJECT_FILE) if kind == "project" else Path(f"{name}.yaml")
     if target.exists():
         typer.echo(f"{target} already exists", err=True)

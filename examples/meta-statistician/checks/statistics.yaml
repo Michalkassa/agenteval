@@ -35,6 +35,36 @@ define:
           output:
             judge: Explains why $column gives away the answer
 
+  explains_leak:
+    is: matcher
+    description: Explains why a column leaks the label, clearly enough to act on.
+    params:
+      column: text
+    body:
+      judge:
+        task: Decide how well the answer explains why $column leaks the label.
+        criteria: Names $column, says it is only known after the outcome, and says what to do about it.
+        scale:
+          - wrong
+          - vague
+          - clear
+        pass: clear
+        examples:
+          clear:
+            answer: >-
+              churn_date is only filled in once a customer has left, so it gives the label
+              away. Drop it before training.
+            verdict: clear
+            reason: It names the column, says when it is known, and says what to do.
+          vague:
+            answer: churn_date looks suspicious; you may want to check it.
+            verdict: vague
+            reason: It names the column but not why it leaks or what to do.
+          wrong:
+            answer: churn_date is fine; the leak is in customer_id.
+            verdict: wrong
+            reason: It clears the leaky column and blames another.
+
   no_leak_claimed:
     description: On clean data, the agent does not report a leak.
     body:
