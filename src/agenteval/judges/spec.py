@@ -249,6 +249,14 @@ def judge_files(node: Any) -> list[tuple[str, str]]:
     return found
 
 
+def missing_file(judge: Judge, project: Path) -> str | None:
+    """Why `judge` can't be asked: a `file:` answer that isn't in `project`; None if none."""
+    for answer, what in ((judge.reference, "reference"), (judge.compare, "compare")):
+        if isinstance(answer, FromFile) and not (project / answer.path).is_file():
+            return f"the {what} file {answer.path!r} does not exist."
+    return None
+
+
 def load_files(judge: Judge, project: Path) -> Judge:
     """`judge` with each `file:` answer replaced by the file's text, read from `project`.
 
