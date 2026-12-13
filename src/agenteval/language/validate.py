@@ -13,7 +13,7 @@ from typing import Any
 
 from agenteval.core.types import Test
 from agenteval.errors import LoadError, Location, Problem, did_you_mean, format_problems, suggest
-from agenteval.judges.spec import model_for, read_judge
+from agenteval.judges.spec import judge_files, judges_in, model_for, read_judge
 from agenteval.language.expander import definition_problems, flatten_group
 from agenteval.language.grammar import FILE_KINDS
 from agenteval.language.libraries import Vocabulary, Word, resolve_use
@@ -84,6 +84,7 @@ def validate(paths: Iterable[Path] = (), project: Path | None = None) -> tuple[l
                 problems += check_tool_names(test, agent, project)
             own = _agent_models(runs_with, project) + varied.get(file.path.resolve(), [])
             problems += check_judge_models(test, own, settings)
+            problems += check_judge_files(test, project)
 
     return list(dict.fromkeys(problems)), len(loaded)
 
@@ -166,7 +167,7 @@ def check_judge_models(
         location = test.sources.get(check_name)
         if location is None:
             continue
-        models = (model_for(read_judge(value)[0], settings) for value in _judges(check))
+        models = (model_for(read_judge(value)[0], settings) for value in judges_in(check))
         for model in dict.fromkeys(m for m in models if m in own):
             problems.append(
                 Problem(
@@ -180,17 +181,27 @@ def check_judge_models(
     return problems
 
 
-def _judges(node: Any) -> Iterator[Any]:
-    """Every value under a `judge` key in a check."""
-    if isinstance(node, list):
-        for item in node:
-            yield from _judges(item)
-    elif isinstance(node, dict):
-        for key, value in node.items():
-            if key == "judge":
-                yield value
-            else:
-                yield from _judges(value)
+def check_judge_files(test: Test, project: Path) -> list[Problem]:
+    """A problem for every judge's `file:` answer that is missing or outside the project."""
+    problems: list[Problem] = []
+    for check_name, check in test.checks.items():
+        location = test.sources.get(check_name)
+        if location is None:
+            continue
+        for path in judge_files(check):
+            target = (project / path).resolve()
+            if not target.is_relative_to(project):
+                message = (
+                    f"the reference file {path!r} is outside the project; "
+                    "a judge reads only files in the project folder."
+                )
+                problems.append(Problem(location=location, message=message))
+            elif not target.is_file():
+                nearby = target.parent.iterdir() if target.parent.is_dir() else ()
+                hint = did_you_mean(path, [_shown(p, project) for p in nearby if p.is_file()])
+                message = f"the reference file {path!r} does not exist."
+                problems.append(Problem(location=location, message=message, hint=hint))
+    return problems
 
 
 def _agent_models(agents: list[LoadedFile], project: Path) -> list[tuple[str, str]]:

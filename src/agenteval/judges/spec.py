@@ -7,6 +7,7 @@ and lists every mistake in it, each at its path below `judge`.
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
@@ -196,6 +197,25 @@ def _reference(value: Any) -> tuple[str | FromFile | None, list[JudgeProblem]]:
         return FromFile(value["file"]), []
     message = "a reference answer is text, or file: and a path from the project folder."
     return None, [JudgeProblem(("reference",), message)]
+
+
+def judges_in(node: Any) -> Iterator[Any]:
+    """Every judge as written in a check: each value under a `judge` key, at any depth."""
+    if isinstance(node, list):
+        for item in node:
+            yield from judges_in(item)
+    elif isinstance(node, dict):
+        for key, value in node.items():
+            if key == "judge":
+                yield value
+            else:
+                yield from judges_in(value)
+
+
+def judge_files(node: Any) -> list[str]:
+    """The path of every `file:` answer a judge in `node` reads, as written."""
+    judges = (read_judge(value)[0] for value in judges_in(node))
+    return [j.reference.path for j in judges if j is not None and isinstance(j.reference, FromFile)]
 
 
 def load_files(judge: Judge, project: Path) -> Judge:
