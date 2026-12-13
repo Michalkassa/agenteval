@@ -20,7 +20,13 @@ from agenteval.evaluation.matchers import (
     passed,
     verdict,
 )
-from agenteval.language.grammar import ALL_MATCHERS, EVENT_FIELDS, MATCHER_MODIFIERS, TRANSFORMS
+from agenteval.language.grammar import (
+    ALL_MATCHERS,
+    EVENT_CHECKS,
+    EVENT_FIELDS,
+    MATCHER_MODIFIERS,
+    TRANSFORMS,
+)
 
 
 def matches_pattern(step: Step, pattern: Any) -> MatchResult:
@@ -84,33 +90,41 @@ def _only_matchers(spec: dict[str, Any]) -> bool:
     return all(_is_word(key, value) for key, value in spec.items())
 
 
-def window(
-    trace: list[Step], start: dict[str, Any] | None, end: dict[str, Any] | None
-) -> list[Step]:
-    """The slice of the trace used by `until` and `between`."""
-    raise NotImplementedError
+Numbered = list[tuple[int, Step]]  # events with their numbers in the whole run, from 1
 
-
-EVENT_CHECKS_READY = ("happened", "never", "count", "first", "last", "order", "before")
+EVENT_CHECKS_READY = (
+    "happened",
+    "never",
+    "count",
+    "first",
+    "last",
+    "order",
+    "before",
+    "until",
+    "between",
+)
 
 
 def evaluate_event_check(
     kind: str, spec: Any, trace: list[Step], tools: Collection[str] | None = None
 ) -> MatchResult:
-    """`happened`, `never` or `count` over a whole trace (design 6.10).
+    """An event check over a whole trace (design 6.10).
 
     With the agent's test-side tool names in `tools`, a pattern naming a tool the
     agent does not have is an error, so `never: tool: delete_file` cannot pass because
     the tool is misspelt or missing (design 9.3).
     """
+    return _check(kind, spec, list(enumerate(trace, start=1)), tools)
+
+
+def _check(kind: str, spec: Any, events: Numbered, tools: Collection[str] | None) -> MatchResult:
+    """An event check over `events`, which may be only part of a run."""
     if kind not in EVENT_CHECKS_READY:
         return error(f"the event check {kind!r} is not available yet")
     if kind in ("first", "last"):
-        return _first_or_last(kind, spec, trace, tools)
-    if kind == "order":
-        return _order(spec, trace, tools)
-    if kind == "before":
-        return _before(spec, trace, tools)
+        return _first_or_last(kind, spec, events, tools)
+    if kind in BY_KIND:
+        return BY_KIND[kind](spec, events, tools)
     if kind == "count":
         if not isinstance(spec, dict) or "of" not in spec:
             return error("'count' needs the events it counts under 'of', and a number matcher")
@@ -123,7 +137,7 @@ def evaluate_event_check(
     if unknown is not None:
         return error(f"{kind}: {unknown}, so it cannot be checked")
     matched = []
-    for number, step in enumerate(trace, start=1):
+    for number, step in events:
         result = matches_pattern(step, pattern)
         if result.error:
             return error(f"{kind}: {result.explanation}")
@@ -156,7 +170,7 @@ def _unknown_tool(pattern: Any, tools: Collection[str] | None) -> str | None:
 
 
 def _first_or_last(
-    kind: str, spec: Any, trace: list[Step], tools: Collection[str] | None
+    kind: str, spec: Any, events: Numbered, tools: Collection[str] | None
 ) -> MatchResult:
     """The first or last event matching `of` must also match `check`."""
     if not isinstance(spec, dict) or set(spec) != {"of", "check"}:
@@ -167,8 +181,7 @@ def _first_or_last(
         unknown = _unknown_tool(pattern, tools)
         if unknown is not None:
             return error(f"{kind}: {unknown}, so it cannot be checked")
-    numbered = list(enumerate(trace, start=1))
-    for number, step in numbered if kind == "first" else reversed(numbered):
+    for number, step in events if kind == "first" else reversed(events):
         chosen = matches_pattern(step, spec["of"])
         if chosen.error:
             return error(f"{kind}: of: {chosen.explanation}")
@@ -180,10 +193,12 @@ def _first_or_last(
     return failed(f"{kind}: no event matches 'of'")
 
 
-def _next_match(pattern: Any, trace: list[Step], after: int = 0) -> int | MatchResult | None:
+def _next_match(pattern: Any, events: Numbered, after: int = 0) -> int | MatchResult | None:
     """The number of the first event after event `after` that matches `pattern`;
     None if none does, or the error if the pattern is written wrong."""
-    for number, step in enumerate(trace[after:], start=after + 1):
+    for number, step in events:
+        if number <= after:
+            continue
         result = matches_pattern(step, pattern)
         if result.error:
             return result
@@ -196,7 +211,7 @@ def _events(numbers: list[int]) -> str:
     return f"event{'s' if len(numbers) > 1 else ''} {', '.join(map(str, numbers))}"
 
 
-def _order(spec: Any, trace: list[Step], tools: Collection[str] | None) -> MatchResult:
+def _order(spec: Any, events: Numbered, tools: Collection[str] | None) -> MatchResult:
     """The patterns match events in the order listed, other events allowed in between.
     Each event counts for one pattern only."""
     if not isinstance(spec, list) or not spec:
@@ -207,7 +222,7 @@ def _order(spec: Any, trace: list[Step], tools: Collection[str] | None) -> Match
             return error(f"order: {unknown}, so it cannot be checked")
     found: list[int] = []
     for place, pattern in enumerate(spec, start=1):
-        number = _next_match(pattern, trace, after=found[-1] if found else 0)
+        number = _next_match(pattern, events, after=found[-1] if found else 0)
         if isinstance(number, MatchResult):
             return error(f"order: pattern {place}: {number.explanation}")
         if number is None:
@@ -223,7 +238,7 @@ def _order(spec: Any, trace: list[Step], tools: Collection[str] | None) -> Match
     return passed(f"order: {_events(found)} match in order")
 
 
-def _before(spec: Any, trace: list[Step], tools: Collection[str] | None) -> MatchResult:
+def _before(spec: Any, events: Numbered, tools: Collection[str] | None) -> MatchResult:
     """No event matching `then` comes before the first event matching `first`, and at
     least one event matches `then`."""
     if not isinstance(spec, dict) or set(spec) != {"first", "then"}:
@@ -233,7 +248,7 @@ def _before(spec: Any, trace: list[Step], tools: Collection[str] | None) -> Matc
         unknown = _unknown_tool(spec[key], tools)
         if unknown is not None:
             return error(f"before: {unknown}, so it cannot be checked")
-        number = _next_match(spec[key], trace)
+        number = _next_match(spec[key], events)
         if isinstance(number, MatchResult):
             return error(f"before: {key}: {number.explanation}")
         at[key] = number
@@ -243,3 +258,100 @@ def _before(spec: Any, trace: list[Step], tools: Collection[str] | None) -> Matc
     if first is None or first >= then:
         return failed(f"before: event {then} matches 'then' before any event matches 'first'")
     return passed(f"before: event {first} comes before event {then}")
+
+
+def _inner(owner: str, check: Any) -> tuple[str, Any] | MatchResult:
+    """The one event check written under `check`, or the error saying what it must be."""
+    if isinstance(check, dict) and len(check) == 1:
+        [(kind, spec)] = check.items()
+        if kind in EVENT_CHECKS:
+            return kind, spec
+        return error(
+            f"{owner}: 'check' is one event check, such as never or happened, not {kind!r}"
+        )
+    return error(f"{owner}: 'check' is one event check, such as never or happened")
+
+
+def _in_window(
+    where: str, inner: tuple[str, Any], part: Numbered, tools: Collection[str] | None
+) -> MatchResult:
+    result = _check(*inner, part, tools)
+    return MatchResult(result.passed, result.value, f"{where}: {result.explanation}")
+
+
+def _until(spec: Any, events: Numbered, tools: Collection[str] | None) -> MatchResult:
+    """`check` holds on the events before the first one matching `event`, or on the
+    whole run if none does."""
+    if not isinstance(spec, dict) or set(spec) != {"event", "check"}:
+        return error("'until' needs 'event' (when to stop) and 'check' (what holds until then)")
+    inner = _inner("until", spec["check"])
+    if isinstance(inner, MatchResult):
+        return inner
+    unknown = _unknown_tool(spec["event"], tools)
+    if unknown is not None:
+        return error(f"until: {unknown}, so it cannot be checked")
+    stop = _next_match(spec["event"], events)
+    if isinstance(stop, MatchResult):
+        return error(f"until: event: {stop.explanation}")
+    if stop is None:
+        return _in_window("until the end, as no event matches 'event'", inner, events, tools)
+    return _in_window(f"until event {stop}", inner, [e for e in events if e[0] < stop], tools)
+
+
+def _between(spec: Any, events: Numbered, tools: Collection[str] | None) -> MatchResult:
+    """`check` holds in every window: the events after one matching `start` and before
+    the next one matching `end`, or to the end of the run. A `start` inside a window
+    opens no other. With no `start` event there is no window, and nothing to break."""
+    keys = ("start", "end", "check")
+    if not isinstance(spec, dict) or set(spec) != set(keys) or None in spec.values():
+        return error(
+            "'between' needs 'start', 'end' and 'check': where each window opens, "
+            "where it closes, and what holds in it"
+        )
+    inner = _inner("between", spec["check"])
+    if isinstance(inner, MatchResult):
+        return inner
+    marks: dict[str, list[int]] = {"start": [], "end": []}
+    for key, found in marks.items():
+        unknown = _unknown_tool(spec[key], tools)
+        if unknown is not None:
+            return error(f"between: {unknown}, so it cannot be checked")
+        for number, step in events:
+            result = matches_pattern(step, spec[key])
+            if result.error:
+                return error(f"between: {key}: {result.explanation}")
+            if result.passed:
+                found.append(number)
+    windows = _windows(marks["start"], marks["end"])
+    if not windows:
+        return passed("between: no event matches 'start', so there is no window")
+    results = []
+    for opened, closed in windows:
+        part = [e for e in events if e[0] > opened and (closed is None or e[0] < closed)]
+        results.append((opened, closed, _check(*inner, part, tools)))
+    broken = [r for r in results if r[2].error] or [r for r in results if not r[2].passed]
+    if broken:
+        opened, closed, result = broken[0]
+        shut = "the end" if closed is None else f"event {closed}"
+        explanation = f"between event {opened} and {shut}: {result.explanation}"
+        return MatchResult(result.passed, result.value, explanation)
+    count = f"{len(windows)} window{'s' if len(windows) > 1 else ''}"
+    return passed(f"between ({count}): {results[-1][2].explanation}")
+
+
+def _windows(starts: list[int], ends: list[int]) -> list[tuple[int, int | None]]:
+    """Each window's opening event and closing event (None: it runs to the end)."""
+    windows: list[tuple[int, int | None]] = []
+    after = 0
+    for opened in starts:
+        if opened <= after:
+            continue
+        closed = next((number for number in ends if number > opened), None)
+        windows.append((opened, closed))
+        if closed is None:
+            break
+        after = closed
+    return windows
+
+
+BY_KIND = {"order": _order, "before": _before, "until": _until, "between": _between}
