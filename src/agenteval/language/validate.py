@@ -13,6 +13,7 @@ from typing import Any
 
 from agenteval.core.types import Test
 from agenteval.errors import LoadError, Location, Problem, did_you_mean, format_problems, suggest
+from agenteval.judges.spec import model_for, read_judge
 from agenteval.language.expander import definition_problems, flatten_group
 from agenteval.language.grammar import FILE_KINDS
 from agenteval.language.libraries import Vocabulary, Word, resolve_use
@@ -24,7 +25,9 @@ from agenteval.language.loader import (
     parse_text,
     resolve,
 )
-from agenteval.language.schema import DefineFile, GroupSpec, WorkflowFile
+from agenteval.language.project import project_file
+from agenteval.language.schema import DefineFile, GroupSpec, ProjectFile, WorkflowFile
+from agenteval.language.schema.project import PROJECT_FILE, JudgeSettings
 
 __all__ = [
     "check_tool_names",
@@ -68,14 +71,19 @@ def validate(paths: Iterable[Path] = (), project: Path | None = None) -> tuple[l
                 problems += definition_problems(word)
 
     agents = _agents_by_suite(loaded, project)
+    varied = _varied_models(loaded, project)
+    settings = _judge_settings(loaded, project)
     for file in loaded.values():
         if not isinstance(file.model, GroupSpec):
             continue
         tests, found = flatten_group(file, project, loaded)
         problems += found
         for test in tests:
-            for agent in _agents_for(test, file, agents, loaded, project):
+            runs_with = _agents_for(test, file, agents, loaded, project)
+            for agent in runs_with:
                 problems += check_tool_names(test, agent, project)
+            own = _agent_models(runs_with, project) + varied.get(file.path.resolve(), [])
+            problems += check_judge_models(test, own, settings)
 
     return list(dict.fromkeys(problems)), len(loaded)
 
@@ -142,6 +150,86 @@ def check_tool_names(test: Test, agent: LoadedFile, project: Path) -> list[Probl
                 )
             )
     return problems
+
+
+def check_judge_models(
+    test: Test, agent_models: list[tuple[str, str]], settings: JudgeSettings | None
+) -> list[Problem]:
+    """A problem for every judge check whose model is one the agent runs with (design 7).
+
+    `agent_models` pairs each model the agent may run with and where it comes from, such
+    as `agents/a.yaml config → model`. Each problem points at the named check.
+    """
+    own = dict(reversed(agent_models))  # the first place a model comes from names it
+    problems: list[Problem] = []
+    for check_name, check in test.checks.items():
+        location = test.sources.get(check_name)
+        if location is None:
+            continue
+        models = (model_for(read_judge(value)[0], settings) for value in _judges(check))
+        for model in dict.fromkeys(m for m in models if m in own):
+            problems.append(
+                Problem(
+                    location=location,
+                    message=f"the judge model {model!r} is the agent's own ({own[model]}), "
+                    "so the agent would mark its own work.",
+                    hint="Use a different model under judge → model in agenteval.yaml, "
+                    "or on the check.",
+                )
+            )
+    return problems
+
+
+def _judges(node: Any) -> Iterator[Any]:
+    """Every value under a `judge` key in a check."""
+    if isinstance(node, list):
+        for item in node:
+            yield from _judges(item)
+    elif isinstance(node, dict):
+        for key, value in node.items():
+            if key == "judge":
+                yield value
+            else:
+                yield from _judges(value)
+
+
+def _agent_models(agents: list[LoadedFile], project: Path) -> list[tuple[str, str]]:
+    """The model in each agent file's `config`, with where it is written."""
+    found = []
+    for agent in agents:
+        model = getattr(agent.model, "config", {}).get("model")
+        if model is not None:
+            found.append((str(model), f"{_shown(agent.path, project)} config → model"))
+    return found
+
+
+def _varied_models(
+    loaded: dict[Path, LoadedFile], project: Path
+) -> dict[Path, list[tuple[str, str]]]:
+    """For each suite a workflow runs, the models its `vary` gives the agent."""
+    found: dict[Path, list[tuple[str, str]]] = {}
+    for file in loaded.values():
+        model = file.model
+        if not isinstance(model, WorkflowFile) or not model.vary:
+            continue
+        suite = _target(model.run, "group", file, project)
+        values = model.vary.get("agent", {}).get("config", {}).get("model", [])
+        if suite is None or not isinstance(values, list):
+            continue
+        where = f"{_shown(file.path, project)} vary → agent → config → model"
+        found.setdefault(suite, []).extend((str(value), where) for value in values)
+    return found
+
+
+def _judge_settings(loaded: dict[Path, LoadedFile], project: Path) -> JudgeSettings | None:
+    """The project's judge settings, from `agenteval.yaml` if it can be read."""
+    file = loaded.get((project / PROJECT_FILE).resolve())
+    if file is not None:
+        return file.model.judge if isinstance(file.model, ProjectFile) else None
+    try:
+        return project_file(project).judge
+    except LoadError:  # reported when that file is validated
+        return None
 
 
 def _tool_names(node: Any, under_tools: bool = False) -> Iterator[str]:
