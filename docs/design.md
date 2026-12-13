@@ -895,7 +895,7 @@ expect:
           file: answers/gt-01-v0.3.md
 ```
 
-A `reference` or `compare` file is read from the project folder and never copied into the run's folder, so the agent cannot read it. A judge has `reference` or `compare`, not both.
+A `reference` or `compare` file is read from the project folder and never copied into the run's folder, so the agent cannot read it: it is left out even when the test's input lists it, or a folder that holds it. `agenteval validate` reports one that doesn't exist, naming the closest file, or that is outside the project folder. A judge has `reference` or `compare`, not both.
 
 `agenteval validate` checks every judge before any model is asked, at the place it is written, or for a judge inside a word, where the word is used: a long form needs `criteria`; a scale needs at least two levels, none twice; `pass` and each example's `verdict` must be on the scale, with the closest level suggested; each example needs an `answer` and a `verdict`; and any other key is reported with the closest setting (`rubric` → `criteria`).
 

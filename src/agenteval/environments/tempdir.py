@@ -2,7 +2,7 @@
 
 `reset` makes a fresh folder for each run and copies in only the test's input files,
 at the paths the test names them by (`tasks/gt-01/attacks.csv`). Nothing else from the
-project reaches the agent, and the agent's own repository is never touched. The folder
+project reaches the agent, not even a judge's reference file inside a folder the test lists, and the agent's own repository is never touched. The folder
 has a neutral name, `run-k2j9x/`, so its path doesn't tell the agent it is being tested.
 
 `snapshot` gives the run's `state`: the JSON in `state.json` at the top of the folder
@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any
 
 from agenteval.core.types import Test
+from agenteval.judges.spec import judge_files
 from agenteval.plugins.registry import register
 
 STATE_FILE = "state.json"
@@ -43,11 +44,18 @@ class TempDirEnvironment:
         self.cleanup()
         self.workdir = Path(tempfile.mkdtemp(prefix=PREFIX))
         self.test = test
+        hidden = {(self.source_root / path).resolve() for path in judge_files(test.checks)}
+
+        def judges_only(folder: str, names: list[str]) -> list[str]:
+            return [name for name in names if (Path(folder) / name).resolve() in hidden]
+
         for relative, source in zip(test.files, sources, strict=True):
+            if source.resolve() in hidden:
+                continue  # a judge's answer: the agent must not read it (design 6.16)
             target = self.workdir / relative
             target.parent.mkdir(parents=True, exist_ok=True)
             if source.is_dir():
-                shutil.copytree(source, target)
+                shutil.copytree(source, target, ignore=judges_only)
             else:
                 shutil.copy2(source, target)
         self.initial_files = self.read_files()
