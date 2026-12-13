@@ -10,7 +10,7 @@ from typer.testing import CliRunner
 
 from agenteval.cli import _parse_vary, app
 
-EXAMPLE = Path(__file__).resolve().parents[2] / "examples" / "meta-statistician"
+EXAMPLE = Path(__file__).resolve().parents[3] / "examples" / "meta-statistician"
 
 EXPECTED = """\
 Plan for meta-statistician-quick (workflows/quick.yaml)

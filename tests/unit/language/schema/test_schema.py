@@ -13,7 +13,7 @@ from agenteval.language.schema import AgentFile, DefineFile, GroupSpec, UserFile
 from agenteval.language.schema.common import REVIEW_DEFAULTS, Review, Scoring, scoring_of
 from agenteval.language.schema.group import InnerGroup, TestSpec
 
-EXAMPLE = Path(__file__).resolve().parents[2] / "examples" / "meta-statistician"
+EXAMPLE = Path(__file__).resolve().parents[4] / "examples" / "meta-statistician"
 
 
 def errors(model: Any, data: dict[str, Any]) -> list[tuple[tuple[Any, ...], str]]:

@@ -13,7 +13,7 @@ from agenteval.language.loader import STD_PATH, LoadedFile, load_file, load_reac
 from agenteval.language.positions import NodePath
 from agenteval.language.schema import GroupSpec
 
-EXAMPLE = Path(__file__).resolve().parents[2] / "examples" / "meta-statistician"
+EXAMPLE = Path(__file__).resolve().parents[3] / "examples" / "meta-statistician"
 
 
 def word(name: str) -> str:

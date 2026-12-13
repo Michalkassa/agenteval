@@ -12,7 +12,7 @@ from agenteval.core.types import Test
 from agenteval.language.expander import flatten_group, substitute
 from agenteval.language.loader import load_file
 
-EXAMPLE = Path(__file__).resolve().parents[2] / "examples" / "meta-statistician"
+EXAMPLE = Path(__file__).resolve().parents[3] / "examples" / "meta-statistician"
 
 WORDS = """\
 define:

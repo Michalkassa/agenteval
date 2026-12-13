@@ -12,7 +12,7 @@ from agenteval.language.schema.user import UserFile
 from agenteval.users.scripted import ScriptedUser, ScriptError, user_steps
 
 EXAMPLE = (
-    Path(__file__).resolve().parents[2]
+    Path(__file__).resolve().parents[3]
     / "examples"
     / "meta-statistician"
     / "users"

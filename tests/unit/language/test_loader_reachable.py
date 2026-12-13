@@ -9,7 +9,7 @@ import pytest
 
 from agenteval.language.loader import STD_PATH, load_reachable
 
-EXAMPLE = Path(__file__).resolve().parents[2] / "examples" / "meta-statistician"
+EXAMPLE = Path(__file__).resolve().parents[3] / "examples" / "meta-statistician"
 
 AGENT = "agent: a\nentry: python:m:C\n"
 USER = "user: u\n"
