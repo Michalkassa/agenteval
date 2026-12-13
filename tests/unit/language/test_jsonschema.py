@@ -13,7 +13,7 @@ from agenteval.cli import app
 from agenteval.language import jsonschema
 from agenteval.language.loader import parse_text, parse_yaml
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[3]
 CHECKED_IN = ROOT / "schema"
 YAML_FILES = sorted(
     [*(ROOT / "examples").rglob("*.yaml"), ROOT / "tests" / "data-science-agent.yaml",

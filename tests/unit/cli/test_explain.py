@@ -12,7 +12,7 @@ from agenteval.cli import app
 from agenteval.language.expander import built_in, explain
 from agenteval.language.validate import project_words
 
-EXAMPLE = Path(__file__).resolve().parents[2] / "examples" / "meta-statistician"
+EXAMPLE = Path(__file__).resolve().parents[3] / "examples" / "meta-statistician"
 
 KINDS = """\
 define:

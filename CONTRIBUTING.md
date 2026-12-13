@@ -51,13 +51,17 @@ Follow `.github/pull_request_template.md`: one `Closes #N` line per issue the pu
 finishes, a short example of the change in use, and the two test runs:
 
 ```text
-RED    .venv/bin/pytest tests/unit/test_judge_scale.py    6 failed
+RED    .venv/bin/pytest tests/unit/judges/test_spec.py    6 failed
 GREEN  .venv/bin/pytest --cov                              692 passed, coverage 95%
 ```
 
 ## Writing tests
 
-- Tests live in `tests/unit/test_<area>.py` and use pytest.
+- Tests use pytest and sit in the folder under `tests/unit/` that mirrors the module they test
+  in `src/agenteval/`: the tests for `judges/client.py` are in `tests/unit/judges/test_client.py`.
+  Several files for one module are named after it and the behaviour, such as
+  `language/test_validate_judge_own_work.py`. Tests that drive a command with nothing else to test
+  go in `tests/unit/cli/`. A new folder needs an empty `__init__.py`.
 - Each test checks one behaviour through public functions and commands, and is named for it:
   `test_a_pass_level_that_is_not_on_the_scale_is_a_problem`.
 - Arrange, act, assert. Build the smallest YAML or run the test needs, inside the test or in

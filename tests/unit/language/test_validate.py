@@ -12,7 +12,7 @@ from agenteval.cli import app
 from agenteval.errors import format_problems
 from agenteval.language.validate import discover, validate
 
-EXAMPLE = Path(__file__).resolve().parents[2] / "examples" / "meta-statistician"
+EXAMPLE = Path(__file__).resolve().parents[3] / "examples" / "meta-statistician"
 
 
 @pytest.fixture

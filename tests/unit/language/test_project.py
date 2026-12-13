@@ -11,7 +11,7 @@ from typer.testing import CliRunner
 from agenteval.cli import app
 from agenteval.language.project import find_project
 
-EXAMPLE = Path(__file__).resolve().parents[2] / "examples" / "meta-statistician"
+EXAMPLE = Path(__file__).resolve().parents[3] / "examples" / "meta-statistician"
 
 
 @pytest.fixture

@@ -19,7 +19,7 @@ from agenteval.planning.planner import (
     vary_combinations,
 )
 
-EXAMPLE = Path(__file__).resolve().parents[2] / "examples" / "meta-statistician"
+EXAMPLE = Path(__file__).resolve().parents[3] / "examples" / "meta-statistician"
 
 
 def make(test_id: str, held_out: bool = False, tags: list[str] | None = None) -> Test:

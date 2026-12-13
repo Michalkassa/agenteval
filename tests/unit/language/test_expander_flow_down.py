@@ -10,7 +10,7 @@ from agenteval.language.loader import load_file, parse_text
 from agenteval.language.schema import GroupSpec
 
 EXAMPLE = (
-    Path(__file__).parents[2] / "examples/meta-statistician/suites/meta-statistician-basic.yaml"
+    Path(__file__).parents[3] / "examples/meta-statistician/suites/meta-statistician-basic.yaml"
 )
 
 
