@@ -236,10 +236,17 @@ def judges_in(node: Any) -> Iterator[Any]:
                 yield from judges_in(value)
 
 
-def judge_files(node: Any) -> list[str]:
-    """The path of every `file:` answer a judge in `node` reads, as written."""
-    judges = (read_judge(value)[0] for value in judges_in(node))
-    return [j.reference.path for j in judges if j is not None and isinstance(j.reference, FromFile)]
+def judge_files(node: Any) -> list[tuple[str, str]]:
+    """Every `file:` answer a judge in `node` reads: `reference` or `compare`, and its path."""
+    found = []
+    for value in judges_in(node):
+        judge = read_judge(value)[0]
+        if judge is None:
+            continue
+        for kind, answer in (("reference", judge.reference), ("compare", judge.compare)):
+            if isinstance(answer, FromFile):
+                found.append((kind, answer.path))
+    return found
 
 
 def load_files(judge: Judge, project: Path) -> Judge:
