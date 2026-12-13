@@ -97,6 +97,14 @@ class Outcome(str, Enum):
     ERROR = "error"  # e.g. a missing subject
 
 
+@dataclass(frozen=True)
+class Judged:
+    """A judge model asked during a check, and the SHA-256 of the prompt it was given."""
+
+    model: str
+    prompt_hash: str
+
+
 @dataclass
 class Score:
     """The verdict for one check on one run."""
@@ -105,6 +113,7 @@ class Score:
     passed: bool | None  # None = error (for example a missing subject)
     value: float  # 0..1, or a raw measure
     explanation: str  # shown in reports and on the review page
+    judged: tuple[Judged, ...] = ()  # each judge asked for this check (design 6.16)
 
     @property
     def outcome(self) -> Outcome:
@@ -113,16 +122,22 @@ class Score:
         return Outcome.PASS if self.passed else Outcome.FAIL
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        stored: dict[str, Any] = {
             "check": self.check,
             "passed": self.passed,
             "value": self.value,
             "explanation": self.explanation,
         }
+        if self.judged:
+            stored["judged"] = [
+                {"model": j.model, "prompt_hash": j.prompt_hash} for j in self.judged
+            ]
+        return stored
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> Score:
-        return cls(data["check"], data["passed"], data["value"], data["explanation"])
+        judged = tuple(Judged(j["model"], j["prompt_hash"]) for j in data.get("judged", []))
+        return cls(data["check"], data["passed"], data["value"], data["explanation"], judged)
 
 
 @dataclass
