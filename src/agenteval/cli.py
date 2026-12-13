@@ -113,6 +113,25 @@ def new(kind: str, name: str) -> None:
     typer.echo(f"wrote {target}")
 
 
+def _print_prompts(name: str, node: Any) -> bool:
+    """Print the prompt each judge in `node` builds, under `name`, with `<input>` and
+    `<answer>` in place of a run's text. False if one of them can't be built."""
+    from agenteval.judges.prompt import build_prompt
+    from agenteval.judges.spec import judges_in, load_files, missing_file, read_judge
+
+    built = True
+    for value in judges_in(node):
+        judge, problems = read_judge(value)
+        if judge is None:
+            text, built = f"the judge is written wrong: {problems[0].message}", False
+        elif (missing := missing_file(judge, Path.cwd())) is not None:
+            text, built = missing, False
+        else:
+            text = build_prompt(load_files(judge, Path.cwd()), "<input>", "<answer>")
+        typer.echo(f"\nPrompt for {name}:\n{text}")
+    return built
+
+
 @app.command()
 def validate(paths: Annotated[list[Path] | None, typer.Argument()] = None) -> None:
     """Check every file, tool names and each definition's examples.
@@ -158,10 +177,16 @@ def explain(word: str) -> None:
         if problems:
             typer.echo("\n" + format_problems(problems))
             raise typer.Exit(1)
+        if not _print_prompts(word, expansion):
+            raise typer.Exit(1)
         return
     by_id = {test.id: test for test in tests}
     if word in by_id:
-        typer.echo(format_settings({word: by_id[word].checks}).rstrip("\n"))
+        checks = by_id[word].checks
+        typer.echo(format_settings({word: checks}).rstrip("\n"))
+        built = [_print_prompts(name, check) for name, check in checks.items()]  # print all
+        if not all(built):
+            raise typer.Exit(1)
         return
     known = built_in(word)
     if known is not None:
