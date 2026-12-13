@@ -188,18 +188,18 @@ def check_judge_files(test: Test, project: Path) -> list[Problem]:
         location = test.sources.get(check_name)
         if location is None:
             continue
-        for path in judge_files(check):
+        for kind, path in judge_files(check):
             target = (project / path).resolve()
             if not target.is_relative_to(project):
                 message = (
-                    f"the reference file {path!r} is outside the project; "
+                    f"the {kind} file {path!r} is outside the project; "
                     "a judge reads only files in the project folder."
                 )
                 problems.append(Problem(location=location, message=message))
             elif not target.is_file():
                 nearby = target.parent.iterdir() if target.parent.is_dir() else ()
                 hint = did_you_mean(path, [_shown(p, project) for p in nearby if p.is_file()])
-                message = f"the reference file {path!r} does not exist."
+                message = f"the {kind} file {path!r} does not exist."
                 problems.append(Problem(location=location, message=message, hint=hint))
     return problems
 

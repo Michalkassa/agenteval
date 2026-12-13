@@ -44,7 +44,7 @@ class TempDirEnvironment:
         self.cleanup()
         self.workdir = Path(tempfile.mkdtemp(prefix=PREFIX))
         self.test = test
-        hidden = {(self.source_root / path).resolve() for path in judge_files(test.checks)}
+        hidden = {(self.source_root / path).resolve() for _, path in judge_files(test.checks)}
 
         def judges_only(folder: str, names: list[str]) -> list[str]:
             return [name for name in names if (Path(folder) / name).resolve() in hidden]
