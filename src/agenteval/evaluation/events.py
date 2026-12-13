@@ -11,7 +11,15 @@ from typing import Any
 
 from agenteval.core.types import Step
 from agenteval.errors import did_you_mean
-from agenteval.evaluation.matchers import MatchResult, combine, error, failed, match_all, verdict
+from agenteval.evaluation.matchers import (
+    MatchResult,
+    combine,
+    error,
+    failed,
+    match_all,
+    passed,
+    verdict,
+)
 from agenteval.language.grammar import ALL_MATCHERS, EVENT_FIELDS, MATCHER_MODIFIERS, TRANSFORMS
 
 
@@ -36,12 +44,23 @@ def matches_pattern(step: Step, pattern: Any) -> MatchResult:
         if value is None or value == {}:
             results.append(failed(f"{field}: the event has none"))
             continue
+        absent = _absent_args(value, expected) if field == "args" else []
+        if absent:  # `args: code: fit()` on a call with no `code` argument
+            results.append(failed(f"args: the call has no {absent[0]!r} argument"))
+            continue
         spec = _plain_means_equals(expected)
         if field == "args" and isinstance(expected, dict) and _only_matchers(expected):
             value = json.dumps(value, ensure_ascii=False)
         result = match_all(value, spec)
         results.append(MatchResult(result.passed, result.value, f"{field}: {result.explanation}"))
     return combine(results)
+
+
+def _absent_args(args: dict[str, Any], expected: Any) -> list[str]:
+    """The arguments a pattern names, with a plain value, that the call doesn't have."""
+    if not isinstance(expected, dict):
+        return []
+    return [key for key, value in expected.items() if not _is_word(key, value) and key not in args]
 
 
 def _plain_means_equals(expected: Any) -> dict[str, Any]:
@@ -72,7 +91,7 @@ def window(
     raise NotImplementedError
 
 
-EVENT_CHECKS_READY = ("happened", "never", "count", "first", "last")
+EVENT_CHECKS_READY = ("happened", "never", "count", "first", "last", "order", "before")
 
 
 def evaluate_event_check(
@@ -88,6 +107,10 @@ def evaluate_event_check(
         return error(f"the event check {kind!r} is not available yet")
     if kind in ("first", "last"):
         return _first_or_last(kind, spec, trace, tools)
+    if kind == "order":
+        return _order(spec, trace, tools)
+    if kind == "before":
+        return _before(spec, trace, tools)
     if kind == "count":
         if not isinstance(spec, dict) or "of" not in spec:
             return error("'count' needs the events it counts under 'of', and a number matcher")
@@ -155,3 +178,68 @@ def _first_or_last(
                 result.passed, result.value, f"{kind} (event {number}): {result.explanation}"
             )
     return failed(f"{kind}: no event matches 'of'")
+
+
+def _next_match(pattern: Any, trace: list[Step], after: int = 0) -> int | MatchResult | None:
+    """The number of the first event after event `after` that matches `pattern`;
+    None if none does, or the error if the pattern is written wrong."""
+    for number, step in enumerate(trace[after:], start=after + 1):
+        result = matches_pattern(step, pattern)
+        if result.error:
+            return result
+        if result.passed:
+            return number
+    return None
+
+
+def _events(numbers: list[int]) -> str:
+    return f"event{'s' if len(numbers) > 1 else ''} {', '.join(map(str, numbers))}"
+
+
+def _order(spec: Any, trace: list[Step], tools: Collection[str] | None) -> MatchResult:
+    """The patterns match events in the order listed, other events allowed in between.
+    Each event counts for one pattern only."""
+    if not isinstance(spec, list) or not spec:
+        return error("'order' needs a list of event patterns, in the order they happen")
+    for pattern in spec:
+        unknown = _unknown_tool(pattern, tools)
+        if unknown is not None:
+            return error(f"order: {unknown}, so it cannot be checked")
+    found: list[int] = []
+    for place, pattern in enumerate(spec, start=1):
+        number = _next_match(pattern, trace, after=found[-1] if found else 0)
+        if isinstance(number, MatchResult):
+            return error(f"order: pattern {place}: {number.explanation}")
+        if number is None:
+            missing = f"no event matches pattern {place}"
+            if not found:
+                return failed(f"order: {missing}")
+            matched = "pattern 1" if len(found) == 1 else f"patterns 1 to {len(found)}"
+            return failed(
+                f"order: {_events(found)} match{'es' if len(found) == 1 else ''} "
+                f"{matched}, then {missing}"
+            )
+        found.append(number)
+    return passed(f"order: {_events(found)} match in order")
+
+
+def _before(spec: Any, trace: list[Step], tools: Collection[str] | None) -> MatchResult:
+    """No event matching `then` comes before the first event matching `first`, and at
+    least one event matches `then`."""
+    if not isinstance(spec, dict) or set(spec) != {"first", "then"}:
+        return error("'before' needs 'first' and 'then', each an event pattern")
+    at: dict[str, int | None] = {}
+    for key in ("first", "then"):
+        unknown = _unknown_tool(spec[key], tools)
+        if unknown is not None:
+            return error(f"before: {unknown}, so it cannot be checked")
+        number = _next_match(spec[key], trace)
+        if isinstance(number, MatchResult):
+            return error(f"before: {key}: {number.explanation}")
+        at[key] = number
+    first, then = at["first"], at["then"]
+    if then is None:
+        return failed("before: no event matches 'then'")
+    if first is None or first >= then:
+        return failed(f"before: event {then} matches 'then' before any event matches 'first'")
+    return passed(f"before: event {first} comes before event {then}")
