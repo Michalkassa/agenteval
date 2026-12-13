@@ -68,7 +68,7 @@ def test_the_adapter_template_runs(repo: Path) -> None:
     adapter = load_entry("python:adapter:Adapter", "adapter")()  # type: ignore[operator]
     adapter.start(SimpleNamespace(workdir=repo), {})
     [step] = adapter.send("Hello")
-    assert step.text == "TODO: call my-agent with 'Hello'"
+    assert step.text == "TODO: call your agent with 'Hello'"
     adapter.stop()
     sys.modules.pop("adapter", None)
 
@@ -106,3 +106,16 @@ def test_init_twice_writes_nothing_and_says_why(repo: Path) -> None:
 def test_init_into_another_folder(repo: Path) -> None:
     assert run("init", "evaluation")[0] == 0
     assert (repo / "evaluation" / "agents" / "my-agent.yaml").exists()
+
+
+def test_the_adapter_has_no_line_over_100_characters_whatever_the_name(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    name = "a-meta-statistician-for-network-intrusion-detection-" * 3  # 156 characters
+    repo = tmp_path / name
+    repo.mkdir()
+    monkeypatch.chdir(repo)
+    assert run("init")[0] == 0
+    lines = (repo / "eval" / "adapter.py").read_text().splitlines()
+    assert [line for line in lines if len(line) > 100] == []
+    assert run("validate")[0] == 0

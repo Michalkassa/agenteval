@@ -38,7 +38,7 @@ def test_a_fresh_eval_folder_runs_end_to_end(eval_folder: Path) -> None:
     [saved] = ResultsStore(results).load_runs()
     assert [s.text for s in saved.trace[:2]] == [
         "Hello, what can you do?",
-        "TODO: call my-agent with 'Hello, what can you do?'",
+        "TODO: call your agent with 'Hello, what can you do?'",
     ]
     assert len(saved.trace) == 20  # the user's `otherwise` reply goes on until max_turns: 10
     assert [(s.check, s.passed) for s in saved.scores] == [("gives-an-answer", True)]
