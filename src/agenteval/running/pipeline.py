@@ -18,6 +18,7 @@ from typing import Any
 from agenteval.core.types import Test
 from agenteval.errors import Problem, format_problems
 from agenteval.evaluation.evaluator import Evaluator
+from agenteval.judges.service import JudgeService
 from agenteval.language.loader import LoadedFile, Reference, load_file, load_reachable, resolve
 from agenteval.language.project import project_file
 from agenteval.language.schema import WorkflowFile
@@ -108,9 +109,12 @@ def run_workflow(path: Path, options: RunOptions, echo: Echo = print) -> int:
     except PipelineError as e:
         echo(str(e))
         return 1
-    canary = project_file(project).canary
-    store = ResultsStore.create(options.results_dir, loaded.workflow.workflow, canary=canary)
-    agent_root = (project / project_file(project).agent_root).resolve()
+    settings = project_file(project)
+    store = ResultsStore.create(
+        options.results_dir, loaded.workflow.workflow, canary=settings.canary
+    )
+    agent_root = (project / settings.agent_root).resolve()
+    evaluator = Evaluator(judges=JudgeService(settings.judge))  # one judge for every run
     lock = threading.RLock()  # one line, one saved run at a time
 
     def say(text: str) -> None:
@@ -128,6 +132,7 @@ def run_workflow(path: Path, options: RunOptions, echo: Echo = print) -> int:
                 project,
                 agent_root,
                 store,
+                evaluator,
                 say,
                 lock,
                 options.concurrency > 1,
@@ -157,6 +162,7 @@ def _one(
     project: Path,
     agent_root: Path,
     store: ResultsStore,
+    evaluator: Evaluator,
     echo: Echo,
     lock: threading.RLock,
     overlapping: bool = False,
@@ -186,7 +192,6 @@ def _one(
                 else ""
             )
         )
-    evaluator = Evaluator()
     run.scores = evaluator.evaluate_run(run)
     where = find_canary(run, store.canary) if store.canary else None
     if where is not None:
