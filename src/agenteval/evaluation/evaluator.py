@@ -16,7 +16,7 @@ from typing import Any
 
 from agenteval.core.types import Judged, Run, Score
 from agenteval.evaluation.combinators import check
-from agenteval.evaluation.matchers import JUDGE, MatchResult
+from agenteval.evaluation.matchers import JUDGE, SIMILAR, MatchResult
 from agenteval.judges.service import JudgeService
 
 COUNTS_FOR_THE_RUN = ("critical", "major")
@@ -47,7 +47,8 @@ class Evaluator:
 
     @contextmanager
     def _judging(self, run: Run, judged: list[Judged]) -> Iterator[None]:
-        """`judge` matchers ask this evaluator's service, and each call goes into `judged`."""
+        """`judge` and `similar_to` matchers ask this evaluator's service, and each judge
+        call goes into `judged`."""
         service = self.judges
         if service is None:
             yield
@@ -58,10 +59,11 @@ class Evaluator:
             judged.extend(calls)
             return result
 
-        token = JUDGE.set(judge)
+        token, similar = JUDGE.set(judge), SIMILAR.set(service.similar)
         try:
             yield
         finally:
+            SIMILAR.reset(similar)
             JUDGE.reset(token)
 
     def run_passed(self, scores: list[Score], checks: dict[str, Any]) -> bool | None:

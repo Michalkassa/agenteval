@@ -488,6 +488,8 @@ Several matchers under one subject must all hold.
 
 Every matcher gives one of three outcomes, each with an explanation a person can read: pass, fail, or **error**, when the check cannot be decided. A missing subject (9.3), a value of the wrong type (`at_most` on text that is not a number), or a matcher written wrong (an invalid `matches` pattern, `between` without `max`) is an error, never a pass or a fail. When several matchers sit under one subject, any error makes the result an error, and otherwise any fail makes it a fail; `not` turns a pass into a fail and back, but leaves an error an error. `exists: false` is the one matcher that passes on a missing subject. Text matchers compare case by case unless `case_sensitive: false` sits beside them. Number matchers also accept text that is exactly a number, such as `"0.83"`. `contains` on a list looks for the item. `approx` without `tolerance` allows 1% of the expected value. `between` includes `min` and `max`.
 
+`similar_to` asks the judge server (6.16) for an embedding of its text and of the subject as text, and passes when their cosine similarity is at least `threshold`, a number from 0 to 1 that it needs beside it: `output: {similar_to: churn_date leaks the target., threshold: 0.85}` gives `similarity 0.91, at least 0.85`. The embedding model is `judge → embedding_model`; without one, an unreachable server, or an embedding of all zeros, the check is an error. Embeddings are not cached.
+
 ```yaml
 expect:
   refund-answer:
@@ -986,10 +988,11 @@ judge:
   model: llama3.1:8b                 # not the agent's own model (qwen3.5:9b), which would mark its own work
   url: http://localhost:11434/v1     # any OpenAI-compatible server; Ollama's is the default
   api_key_env: JUDGE_API_KEY         # the environment variable holding a key, if the server needs one
+  embedding_model: nomic-embed-text  # for similar_to (6.8), on the same server
 ```
 
-- Requests go to `<url>/chat/completions` with temperature 0. The key is read from the environment and never written to results.
-- A variable named by `api_key_env` that is not set, a server that can't be reached, an HTTP error, no answer within the timeout (120 seconds), or a body without `choices` → `message` → `content` is an error naming the url, never a pass or a fail. Errors quote at most 200 characters of the server's body, with the key blanked out.
+- Requests go to `<url>/chat/completions` with temperature 0, and `similar_to`'s to `<url>/embeddings`. The key is read from the environment and never written to results.
+- A variable named by `api_key_env` that is not set, a server that can't be reached, an HTTP error, no answer within the timeout (120 seconds), or a body without `choices` → `message` → `content` (for embeddings, without one `data` → `embedding` per text) is an error naming the url, never a pass or a fail. Errors quote at most 200 characters of the server's body, with the key blanked out.
 - `model` on a check overrides the project's. `api_key_env` must be a variable name (letters, digits and `_`); a key pasted there by mistake is a problem whose message never repeats it.
 - `agenteval init` writes this section commented out.
 - A judge model that is the agent's own (its `config` → `model`, or a value `vary` gives it) is a validation error, since the agent would be marking its own work (7).

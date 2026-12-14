@@ -791,10 +791,13 @@ def _match_compared(actual: Any, word: str, spec: dict[str, Any]) -> MatchResult
 MATCHERS["found_in"] = _found_in
 
 # `judge` asks the judge model through the service the evaluator sets in JUDGE (design
-# 6.16): it is given the judge as written and the subject. `similar_to` comes with #55.
+# 6.16): it is given the judge as written and the subject. `similar_to` asks the same
+# server for embeddings, through SIMILAR (6.8).
 
 JudgeFn = Callable[[Any, Any], MatchResult]  # (the judge as written, the subject)
 JUDGE: ContextVar[JudgeFn | None] = ContextVar("judge", default=None)
+SimilarFn = Callable[[str, Any, float], MatchResult]  # (expected, the subject, threshold)
+SIMILAR: ContextVar[SimilarFn | None] = ContextVar("similar", default=None)
 
 
 @matcher("judge")
@@ -803,6 +806,27 @@ def _judge(actual: Any, expected: Any, modifiers: dict[str, Any]) -> MatchResult
     if judge is None:
         return error("no judge service was given to the evaluator, so 'judge' cannot be checked")
     return judge(expected, actual)
+
+
+@matcher("similar_to")
+def _similar_to(actual: Any, expected: Any, modifiers: dict[str, Any]) -> MatchResult:
+    if "threshold" not in modifiers:
+        return error("'similar_to' needs a threshold beside it, such as threshold: 0.8")
+    threshold = modifiers["threshold"]
+    if (
+        isinstance(threshold, bool)
+        or not isinstance(threshold, int | float)
+        or not 0 <= threshold <= 1
+    ):
+        return error(f"'threshold' is a number from 0 to 1, not {threshold!r}")
+    if not isinstance(expected, str):
+        return error(f"'similar_to' compares with a text, not {_shown(expected)}")
+    similar = SIMILAR.get()
+    if similar is None:
+        return error(
+            "no judge service was given to the evaluator, so 'similar_to' cannot be checked"
+        )
+    return similar(expected, actual, threshold)
 
 
 # Change (design 6.8): `changed` and `unchanged` compare a value with what it was at

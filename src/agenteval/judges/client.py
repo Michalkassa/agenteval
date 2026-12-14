@@ -1,7 +1,7 @@
 """Asking the judge model through an OpenAI-compatible server (design 6.16, 14).
 
 One `POST <url>/chat/completions` per judge check, with the prompt as one user message and
-temperature 0, using only the standard library. Every failure is a `JudgeError`, which
+temperature 0, and `POST <url>/embeddings` for `similar_to`, using only the standard library. Every failure is a `JudgeError`, which
 makes the check an error, never a pass or a fail. The key never appears in an error.
 """
 
@@ -27,18 +27,8 @@ class JudgeError(AgentEvalError):
 
 def ask(prompt: str, model: str, settings: JudgeSettings, timeout: float = TIMEOUT) -> str:
     """The judge model's reply to `prompt`: the text of its first choice."""
-    url = settings.url.rstrip("/")
-    if not url.startswith(SCHEMES):
-        raise JudgeError(f"the judge url {url!r} must start with http:// or https://.")
-    key = _key(settings.api_key_env)
-    headers = {"Content-Type": "application/json"}
-    if key is not None:
-        headers["Authorization"] = f"Bearer {key}"
     body = {"model": model, "messages": [{"role": "user", "content": prompt}], "temperature": 0}
-    request = urllib.request.Request(
-        f"{url}/chat/completions", data=json.dumps(body).encode(), headers=headers
-    )
-    text = _send(request, url, key, timeout)
+    text, url, key = _post("chat/completions", body, settings, timeout)
     reply = _reply_text(text)
     if reply is None:
         raise JudgeError(
@@ -46,6 +36,37 @@ def ask(prompt: str, model: str, settings: JudgeSettings, timeout: float = TIMEO
             f"{_quote(text, key)}"
         )
     return reply
+
+
+def embed(
+    texts: list[str], model: str, settings: JudgeSettings, timeout: float = TIMEOUT
+) -> list[list[float]]:
+    """One embedding per text, in the order of `texts`."""
+    text, url, key = _post("embeddings", {"model": model, "input": texts}, settings, timeout)
+    embeddings = _embeddings(text, len(texts))
+    if embeddings is None:
+        raise JudgeError(
+            f"the judge server at {url} sent no embedding for each text (data → embedding): "
+            f"{_quote(text, key)}"
+        )
+    return embeddings
+
+
+def _post(
+    path: str, body: dict[str, Any], settings: JudgeSettings, timeout: float
+) -> tuple[str, str, str | None]:
+    """The body the server answers `body` with at `<url>/<path>`, the url and the key."""
+    url = settings.url.rstrip("/")
+    if not url.startswith(SCHEMES):
+        raise JudgeError(f"the judge url {url!r} must start with http:// or https://.")
+    key = _key(settings.api_key_env)
+    headers = {"Content-Type": "application/json"}
+    if key is not None:
+        headers["Authorization"] = f"Bearer {key}"
+    request = urllib.request.Request(
+        f"{url}/{path}", data=json.dumps(body).encode(), headers=headers
+    )
+    return _send(request, url, key, timeout), url, key
 
 
 def _key(api_key_env: str | None) -> str | None:
@@ -87,6 +108,25 @@ def _reply_text(text: str) -> str | None:
     except (ValueError, LookupError, TypeError):
         return None
     return content if isinstance(content, str) else None
+
+
+def _embeddings(text: str, count: int) -> list[list[float]] | None:
+    """`data[*].embedding` from the server's body, in `index` order, if there is one per text."""
+    try:
+        data: Any = json.loads(text)
+        items = sorted(data["data"], key=lambda item: item["index"])
+        embeddings = [item["embedding"] for item in items]
+    except (ValueError, LookupError, TypeError):
+        return None
+    if len(embeddings) != count or not all(_is_vector(e) for e in embeddings):
+        return None
+    return [[float(x) for x in e] for e in embeddings]
+
+
+def _is_vector(value: Any) -> bool:
+    return isinstance(value, list) and all(
+        isinstance(x, int | float) and not isinstance(x, bool) for x in value
+    )
 
 
 def _quote(text: str, key: str | None) -> str:

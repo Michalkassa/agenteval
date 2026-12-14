@@ -18,6 +18,19 @@
           "description": "The judge model. Never the agent's own, which would mark its own work.",
           "title": "Model"
         },
+        "embedding_model": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The model that turns texts into embeddings for `similar_to`, on the same server.",
+          "title": "Embedding Model"
+        },
         "url": {
           "default": "http://localhost:11434/v1",
           "description": "Any OpenAI-compatible server. Default: Ollama's, on this machine.",
