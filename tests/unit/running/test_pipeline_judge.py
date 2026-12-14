@@ -117,3 +117,19 @@ def test_a_reference_file_reaches_the_judge_during_a_run(
     assert code == 0, lines
     prompts = [request["messages"][0]["content"] for request in requests]
     assert any("Reference answer:\n<<<\nI can answer questions.\n>>>" in p for p in prompts)
+
+
+def test_a_second_run_takes_the_same_verdict_from_the_cache_in_the_results_folder(
+    eval_folder: Path, judge_server: tuple[str, list[dict[str, Any]]]
+) -> None:
+    url, requests = judge_server
+    project = eval_folder / "agenteval.yaml"
+    project.write_text(project.read_text() + f"judge:\n  model: llama3.1:8b\n  url: {url}\n")
+    first = CliRunner().invoke(app, ["run", "workflows/quick.yaml"])
+    second = CliRunner().invoke(app, ["run", "workflows/quick.yaml"])
+    assert (first.exit_code, second.exit_code) == (0, 0), second.output
+    assert len(requests) == 1
+    assert (eval_folder / "results" / "judge-cache.jsonl").is_file()
+    folders = sorted(p for p in (eval_folder / "results").iterdir() if p.is_dir())
+    helpful = [ResultsStore(folder).load_runs()[0].scores[1] for folder in folders]
+    assert helpful[0] == helpful[1]
