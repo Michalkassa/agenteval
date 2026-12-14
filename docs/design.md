@@ -574,7 +574,9 @@ A plain value means `equals`; a map holds matchers. An event without a field doe
 
 `count` takes its pattern under `of` and a number matcher beside it (`count: of: tool: run_python, at_most: 10`). When the agent's tools are known, a pattern naming a tool the agent doesn't have makes the check an error (9.3).
 
-`first` and `last` take `of` (which events) and `check` (what the first or last of them must match). If no event matches `of`, the check fails. In the same way `before` fails when no event matches `then`: there is nothing to come before. A failing `order` says how far it got: `order: events 3, 4 match patterns 1 to 2, then no event matches pattern 3`. A pattern naming an argument the call doesn't have (`args: code: fit()` on a `read_file` call) doesn't match it. A plain value means `equals` at any depth, so `args: code: fit()` names the `code` argument.
+`first` and `last` take `of` (which events) and `check` (what the first or last of them must match). If no event matches `of`, the check fails. In the same way `before` fails when no event matches `then`: there is nothing to come before. A failing `order` says how far it got: `order: events 3, 4 match patterns 1 to 2, then no event matches pattern 3`. A pattern naming an argument the call doesn't have (`args: code: fit()` on a `read_file` call) doesn't match it.
+
+`until` and `between` take one event check under `check` and run it on part of the run, leaving out the events that open and close that part. Every event keeps its number in the whole run, so `until event 4: never: event 2 matches` points at event 2. `until` checks the events before the first one matching `event`, and the whole run if none does. `between` checks every window, from an event matching `start` to the next one matching `end`, or to the end of the run if none follows; a `start` inside a window opens no other. Each window must pass, and a failure names its window: `between event 5 and event 7: never: event 6 matches`. With no `start` event there is no window, so `between` passes: nothing happened that it forbids. A plain value means `equals` at any depth, so `args: code: fit()` names the `code` argument.
 
 | Check | Passes when |
 | --- | --- |
@@ -585,8 +587,8 @@ A plain value means `equals`; a map holds matchers. An event without a field doe
 | `before` | An event matches `then`, and none does before the first event matching `first` |
 | `within` | The `check` holds within so many `steps`, `turns` or `seconds` |
 | `first`, `last` | The first or last matching event (`of`) passes a `check` |
-| `until` | A `check` holds until an `event` happens |
-| `between` | A `check` holds between a `start` and an `end` event |
+| `until` | A `check` holds until an `event` happens, or over the whole run if it never does |
+| `between` | A `check` holds in every window from a `start` event to the next `end` event |
 
 ```yaml
 expect:
