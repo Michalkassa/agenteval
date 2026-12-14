@@ -995,7 +995,7 @@ judge:
 - A judge model that is the agent's own (its `config` → `model`, or a value `vary` gives it) is a validation error, since the agent would be marking its own work (7).
 - Without a judge model, a judge check is an error that says how to set one.
 
-**Every verdict is kept with its judge.** A verdict records the judge model and a hash of its prompt. Verdicts are cached by that pair, so evaluating a stored run again asks nothing and gives the same verdicts, while any change to the model or the prompt asks again. Human agreement (8) is kept per judge in the same way: change the model or a word of the prompt, and the metric is unconfirmed until reviewers check the new verdicts.
+**Every verdict is kept with its judge.** A verdict records the judge model and a hash of its prompt. Verdicts are cached by that pair, so evaluating a stored run again asks nothing and gives the same verdicts, while any change to the model or the prompt asks again. The replies are kept in `judge-cache.jsonl` in the results folder, one line each, read back after a restart. A call that failed is not cached, and the cache never holds the prompt or the key, so changing the key asks nothing new. A line that can't be read is asked for again. Human agreement (8) is kept per judge in the same way: change the model or a word of the prompt, and the metric is unconfirmed until reviewers check the new verdicts.
 
 **Comparing two result sets.** `agenteval compare <a> <b> --judge <word>` puts a compare judge on every test and repeat found in both result sets, paired by seed and asked both ways round. It reports wins, ties and losses, and a win rate (ties count half) with its interval, so two agent settings can be ranked by which answers a judge prefers, not only by pass rate.
 
@@ -1104,6 +1104,8 @@ Results are kept on disk and never overwritten. Each `agenteval run` writes a ne
 - `runs.jsonl` has one line per run: the test, setting, repeat, run record, state and scores.
 - `traces/<run>.jsonl` holds the trace, one event per line.
 - `files/<run>/` and `start/<run>/` hold the files the agent left and the files it started with.
+
+Beside the run folders, `judge-cache.jsonl` keeps the judge's replies for every run (6.16).
 
 A run's line is written last, so a run is saved whole or not at all, and saving a run id twice is refused. Every line carries a `format` number: an older agenteval refuses results in a newer format rather than misreading them. A stored run reads back exactly, so its checks can be evaluated again without running the agent. Opening a held-out run's trace is written to `held_out_log.jsonl`, with who opened it and when.
 

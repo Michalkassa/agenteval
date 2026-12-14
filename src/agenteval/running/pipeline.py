@@ -18,6 +18,7 @@ from typing import Any
 from agenteval.core.types import Test
 from agenteval.errors import Problem, format_problems
 from agenteval.evaluation.evaluator import Evaluator
+from agenteval.judges.cache import CACHE_FILE
 from agenteval.judges.service import JudgeService
 from agenteval.language.loader import LoadedFile, Reference, load_file, load_reachable, resolve
 from agenteval.language.project import project_file
@@ -114,7 +115,8 @@ def run_workflow(path: Path, options: RunOptions, echo: Echo = print) -> int:
         options.results_dir, loaded.workflow.workflow, canary=settings.canary
     )
     agent_root = (project / settings.agent_root).resolve()
-    evaluator = Evaluator(judges=JudgeService(settings.judge, project=project))  # for every run
+    judges = JudgeService(settings.judge, project=project, cache=store.root.parent / CACHE_FILE)
+    evaluator = Evaluator(judges=judges)  # for every run
     lock = threading.RLock()  # one line, one saved run at a time
 
     def say(text: str) -> None:
