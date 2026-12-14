@@ -9,12 +9,13 @@ hash of the prompt, which the score keeps.
 from __future__ import annotations
 
 import hashlib
+import math
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 from agenteval.core.types import Judged
-from agenteval.evaluation.matchers import MatchResult, error
+from agenteval.evaluation.matchers import MatchResult, error, verdict
 from agenteval.evaluation.transforms import apply as apply_transform
 from agenteval.judges import client
 from agenteval.judges.cache import ReplyCache
@@ -24,9 +25,13 @@ from agenteval.judges.verdict import read_comparison, read_verdict
 from agenteval.language.schema.project import JudgeSettings
 
 Ask = Callable[[str, str, JudgeSettings], str]  # (prompt, model, settings) → the reply
+Embed = Callable[[list[str], str, JudgeSettings], list[list[float]]]  # one per text
 NO_MODEL = (
     "no judge model is set: set one under judge → model in agenteval.yaml, "
     "or as model on the judge."
+)
+NO_EMBEDDING_MODEL = (
+    "no embedding model is set: set one under judge → embedding_model in agenteval.yaml."
 )
 
 
@@ -37,11 +42,13 @@ class JudgeService:
         ask: Ask = client.ask,
         project: Path | None = None,
         cache: Path | None = None,
+        embed: Embed = client.embed,
     ):
         self.settings = settings  # the project's `judge` settings, if it has any
         self.ask = ask  # a fake model in tests, never the network
         self.project = project or Path.cwd()  # where a judge's `file:` answers are read from
         self.cache = ReplyCache(cache) if cache is not None else None  # None: always ask
+        self.embed = embed  # fixed embeddings in tests, never the network
 
     def judge(self, value: Any, subject: Any, input: str) -> tuple[MatchResult, tuple[Judged, ...]]:
         """The verdict of the judge written as `value` on `subject`, and the calls made.
@@ -72,6 +79,27 @@ class JudgeService:
             return read_comparison(judge, replies), tuple(calls)
         return read_verdict(judge, replies[0]), tuple(calls)
 
+    def similar(self, expected: str, subject: Any, threshold: float) -> MatchResult:
+        """Whether `subject`, as text, is at least `threshold` similar to `expected`: the
+        cosine similarity of their embeddings (design 6.8)."""
+        settings = self.settings
+        if settings is None or settings.embedding_model is None:
+            return error(NO_EMBEDDING_MODEL)
+        text = apply_transform("text", subject)
+        try:
+            first, second = self.embed([expected, text], settings.embedding_model, settings)
+        except client.JudgeError as failed:
+            return error(str(failed))
+        similarity = _cosine(first, second)
+        if similarity is None:
+            return error("an embedding is all zeros, so similarity cannot be measured")
+        shown = f"similarity {round(similarity, 2):g}"
+        return verdict(
+            similarity >= threshold,
+            f"{shown}, at least {threshold:g}",
+            f"{shown}, below {threshold:g}",
+        )
+
     def _reply(self, prompt: str, model: str) -> str:
         """The model's reply to `prompt`, from the cache when it has been asked before.
         A call that failed raises `JudgeError` and is not cached."""
@@ -82,3 +110,11 @@ class JudgeService:
         if self.cache is not None:
             self.cache.put(prompt, model, reply)
         return reply
+
+
+def _cosine(first: list[float], second: list[float]) -> float | None:
+    """The cosine similarity of two embeddings; None when either is all zeros."""
+    norms = math.hypot(*first) * math.hypot(*second)
+    if norms == 0:
+        return None
+    return sum(a * b for a, b in zip(first, second, strict=False)) / norms

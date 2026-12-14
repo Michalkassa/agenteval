@@ -19,6 +19,8 @@ class JudgeSettings(Strict):
 
     model: str | None = None
     """The judge model. Never the agent's own, which would mark its own work."""
+    embedding_model: str | None = None
+    """The model that turns texts into embeddings for `similar_to`, on the same server."""
     url: str = OLLAMA_URL
     """Any OpenAI-compatible server. Default: Ollama's, on this machine."""
     api_key_env: str | None = None
