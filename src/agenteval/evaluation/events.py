@@ -92,18 +92,6 @@ def _only_matchers(spec: dict[str, Any]) -> bool:
 
 Numbered = list[tuple[int, Step]]  # events with their numbers in the whole run, from 1
 
-EVENT_CHECKS_READY = (
-    "happened",
-    "never",
-    "count",
-    "first",
-    "last",
-    "order",
-    "before",
-    "until",
-    "between",
-)
-
 
 def evaluate_event_check(
     kind: str, spec: Any, trace: list[Step], tools: Collection[str] | None = None
@@ -119,8 +107,8 @@ def evaluate_event_check(
 
 def _check(kind: str, spec: Any, events: Numbered, tools: Collection[str] | None) -> MatchResult:
     """An event check over `events`, which may be only part of a run."""
-    if kind not in EVENT_CHECKS_READY:
-        return error(f"the event check {kind!r} is not available yet")
+    if kind not in EVENT_CHECKS:
+        return error(f"{kind!r} is not an event check; they are {', '.join(EVENT_CHECKS)}")
     if kind in ("first", "last"):
         return _first_or_last(kind, spec, events, tools)
     if kind in BY_KIND:
@@ -354,4 +342,70 @@ def _windows(starts: list[int], ends: list[int]) -> list[tuple[int, int | None]]
     return windows
 
 
-BY_KIND = {"order": _order, "before": _before, "until": _until, "between": _between}
+LIMITS = ("steps", "turns", "seconds")
+
+
+def _within(spec: Any, events: Numbered, tools: Collection[str] | None) -> MatchResult:
+    """`check` holds on the start of the run, until so many steps (events that aren't
+    the user's), turns (a user message and what follows it) or seconds are used up."""
+    units = [unit for unit in LIMITS if isinstance(spec, dict) and unit in spec]
+    if len(units) != 1 or set(spec) != {units[0], "check"}:
+        return error("'within' needs one of 'steps', 'turns' or 'seconds', and 'check'")
+    unit, limit = units[0], spec[units[0]]
+    whole = unit != "seconds"
+    if not _is_limit(limit, whole):
+        number = "a whole number" if whole else "a number"
+        return error(f"within: {unit!r} is {number} above 0, not {limit!r}")
+    inner = _inner("within", spec["check"])
+    if isinstance(inner, MatchResult):
+        return inner
+    part = _start_of_run(unit, limit, events)
+    name = unit[:-1] if limit == 1 else unit
+    return _in_window(f"within {limit:g} {name} ({_span(part)})", inner, part, tools)
+
+
+def _is_limit(limit: Any, whole: bool) -> bool:
+    kinds = int if whole else (int, float)
+    return isinstance(limit, kinds) and not isinstance(limit, bool) and limit > 0
+
+
+def _start_of_run(unit: str, limit: float, events: Numbered) -> Numbered:
+    """The events from the start of the run until `limit` steps, turns or seconds are
+    used up. A step is an event that isn't the user's, and ends the window when it is
+    the last one allowed; a turn starts at a user message; seconds add up."""
+    part: Numbered = []
+    used: float = 0
+    for number, step in events:
+        if unit == "steps" and used == limit:
+            break
+        used += _uses(unit, step)
+        if used > limit:
+            break
+        part.append((number, step))
+    return part
+
+
+def _uses(unit: str, step: Step) -> float:
+    """How much of a `within` limit one event uses."""
+    if unit == "seconds":
+        return step.seconds
+    if unit == "turns":
+        return step.type == "message" and step.actor == "user"
+    return step.actor != "user"
+
+
+def _span(part: Numbered) -> str:
+    if not part:
+        return "no events"
+    if len(part) == 1:
+        return f"event {part[0][0]}"
+    return f"events {part[0][0]} to {part[-1][0]}"
+
+
+BY_KIND = {
+    "order": _order,
+    "before": _before,
+    "within": _within,
+    "until": _until,
+    "between": _between,
+}

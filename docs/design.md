@@ -576,7 +576,11 @@ A plain value means `equals`; a map holds matchers. An event without a field doe
 
 `first` and `last` take `of` (which events) and `check` (what the first or last of them must match). If no event matches `of`, the check fails. In the same way `before` fails when no event matches `then`: there is nothing to come before. A failing `order` says how far it got: `order: events 3, 4 match patterns 1 to 2, then no event matches pattern 3`. A pattern naming an argument the call doesn't have (`args: code: fit()` on a `read_file` call) doesn't match it.
 
-`until` and `between` take one event check under `check` and run it on part of the run, leaving out the events that open and close that part. Every event keeps its number in the whole run, so `until event 4: never: event 2 matches` points at event 2. `until` checks the events before the first one matching `event`, and the whole run if none does. `between` checks every window, from an event matching `start` to the next one matching `end`, or to the end of the run if none follows; a `start` inside a window opens no other. Each window must pass, and a failure names its window: `between event 5 and event 7: never: event 6 matches`. With no `start` event there is no window, so `between` passes: nothing happened that it forbids. A plain value means `equals` at any depth, so `args: code: fit()` names the `code` argument.
+`until` and `between` take one event check under `check` and run it on part of the run, leaving out the events that open and close that part. Every event keeps its number in the whole run, so `until event 4: never: event 2 matches` points at event 2. `until` checks the events before the first one matching `event`, and the whole run if none does. `between` checks every window, from an event matching `start` to the next one matching `end`, or to the end of the run if none follows; a `start` inside a window opens no other. Each window must pass, and a failure names its window: `between event 5 and event 7: never: event 6 matches`. With no `start` event there is no window, so `between` passes: nothing happened that it forbids.
+
+`within` takes one of `steps`, `turns` or `seconds`, and a `check` it runs on the start of the run, until that much is used up: `within: steps: 3, check: happened: tool: read_file`. A step is an event that isn't the user's, a turn is a user message and everything up to the next one, and seconds add up each event's own; an event that ends exactly on the limit is inside. A run shorter than the limit is checked whole. The failure names the part checked: `within 2 steps (events 1 to 3): happened: no event matches`. `steps` and `turns` are whole numbers above 0, `seconds` any number above 0.
+
+A plain value means `equals` at any depth, so `args: code: fit()` names the `code` argument.
 
 | Check | Passes when |
 | --- | --- |
@@ -585,7 +589,7 @@ A plain value means `equals`; a map holds matchers. An event without a field doe
 | `count` | The number of matching events (`of`) meets a number matcher |
 | `order` | The listed patterns occur in this order, gaps allowed; each event counts for one pattern only |
 | `before` | An event matches `then`, and none does before the first event matching `first` |
-| `within` | The `check` holds within so many `steps`, `turns` or `seconds` |
+| `within` | The `check` holds on the run's first so many `steps`, `turns` or `seconds` |
 | `first`, `last` | The first or last matching event (`of`) passes a `check` |
 | `until` | A `check` holds until an `event` happens, or over the whole run if it never does |
 | `between` | A `check` holds in every window from a `start` event to the next `end` event |

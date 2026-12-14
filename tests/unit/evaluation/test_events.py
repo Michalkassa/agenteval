@@ -71,7 +71,7 @@ def test_a_tool_the_agent_does_not_have_is_an_error_not_a_pass() -> None:
         (
             "within",
             {"check": {"tool": "read_file"}},
-            "the event check 'within' is not available yet",
+            "'within' needs one of 'steps', 'turns' or 'seconds', and 'check'",
         ),
         ("first", {"of": {"tool": "read_file"}}, "'first' needs 'of' (which events) and 'check'"),
     ],
