@@ -152,3 +152,57 @@ def test_the_key_never_appears_in_an_error(stub: Stub, monkeypatch: pytest.Monke
     message = judge_error(stub, api_key_env="JUDGE_API_KEY")
     assert KEY not in message
     assert "401" in message
+
+
+# Embeddings for `similar_to` (design 6.8, #55): `POST <url>/embeddings`, same server and key.
+
+EMBEDDED = {"data": [{"index": 1, "embedding": [0.0, 1.0]}, {"index": 0, "embedding": [1.0, 0]}]}
+
+
+def embed(stub: Stub, api_key_env: str | None = None) -> Any:
+    settings = JudgeSettings(url=stub.url, api_key_env=api_key_env)
+    return client().embed(["first", "second"], "nomic-embed-text", settings, timeout=5.0)
+
+
+def test_the_texts_go_to_embeddings_and_come_back_in_order(stub: Stub) -> None:
+    stub.body = json.dumps(EMBEDDED)
+    assert embed(stub) == [[1.0, 0.0], [0.0, 1.0]]
+    [request] = stub.requests
+    assert request["path"] == "/v1/embeddings"
+    assert request["json"] == {"model": "nomic-embed-text", "input": ["first", "second"]}
+
+
+def test_embeddings_send_the_key_as_a_bearer_token(
+    stub: Stub, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("JUDGE_API_KEY", KEY)
+    stub.body = json.dumps(EMBEDDED)
+    embed(stub, api_key_env="JUDGE_API_KEY")
+    assert stub.requests[0]["headers"]["Authorization"] == f"Bearer {KEY}"
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "not json",
+        json.dumps({"data": []}),
+        json.dumps({"data": [{"index": 0, "embedding": [1.0]}]}),  # one for two texts
+        json.dumps({"data": [{"index": 0, "embedding": "x"}, {"index": 1, "embedding": [1]}]}),
+    ],
+)
+def test_a_body_without_an_embedding_per_text_is_an_error(stub: Stub, body: str) -> None:
+    stub.body = body
+    with pytest.raises(client().JudgeError) as raised:
+        embed(stub)
+    assert str(raised.value).startswith(
+        f"the judge server at {stub.url} sent no embedding for each text (data → embedding):"
+    )
+
+
+def test_an_embeddings_server_error_gives_the_status(stub: Stub) -> None:
+    stub.status, stub.body = 404, "model nomic-embed-text not found"
+    with pytest.raises(client().JudgeError) as raised:
+        embed(stub)
+    assert str(raised.value) == (
+        f"the judge server at {stub.url} answered 404: model nomic-embed-text not found"
+    )
