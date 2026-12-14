@@ -17,6 +17,7 @@ from agenteval.core.types import Judged
 from agenteval.evaluation.matchers import MatchResult, error
 from agenteval.evaluation.transforms import apply as apply_transform
 from agenteval.judges import client
+from agenteval.judges.cache import ReplyCache
 from agenteval.judges.prompt import build_prompt
 from agenteval.judges.spec import FromFile, load_files, model_for, read_judge
 from agenteval.judges.verdict import read_comparison, read_verdict
@@ -31,11 +32,16 @@ NO_MODEL = (
 
 class JudgeService:
     def __init__(
-        self, settings: JudgeSettings | None, ask: Ask = client.ask, project: Path | None = None
+        self,
+        settings: JudgeSettings | None,
+        ask: Ask = client.ask,
+        project: Path | None = None,
+        cache: Path | None = None,
     ):
         self.settings = settings  # the project's `judge` settings, if it has any
         self.ask = ask  # a fake model in tests, never the network
         self.project = project or Path.cwd()  # where a judge's `file:` answers are read from
+        self.cache = ReplyCache(cache) if cache is not None else None  # None: always ask
 
     def judge(self, value: Any, subject: Any, input: str) -> tuple[MatchResult, tuple[Judged, ...]]:
         """The verdict of the judge written as `value` on `subject`, and the calls made.
@@ -59,9 +65,20 @@ class JudgeService:
             prompt = build_prompt(judge, input, text, swapped)
             calls.append(Judged(model, hashlib.sha256(prompt.encode()).hexdigest()))
             try:
-                replies.append(self.ask(prompt, model, self.settings or JudgeSettings()))
+                replies.append(self._reply(prompt, model))
             except client.JudgeError as failed:
                 return error(str(failed)), tuple(calls)
         if judge.compare is not None:
             return read_comparison(judge, replies), tuple(calls)
         return read_verdict(judge, replies[0]), tuple(calls)
+
+    def _reply(self, prompt: str, model: str) -> str:
+        """The model's reply to `prompt`, from the cache when it has been asked before.
+        A call that failed raises `JudgeError` and is not cached."""
+        cached = self.cache.get(prompt, model) if self.cache is not None else None
+        if cached is not None:
+            return cached
+        reply = self.ask(prompt, model, self.settings or JudgeSettings())
+        if self.cache is not None:
+            self.cache.put(prompt, model, reply)
+        return reply
