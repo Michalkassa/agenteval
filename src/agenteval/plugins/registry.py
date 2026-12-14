@@ -2,8 +2,8 @@
 
 A plug-in is one small class, registered under a kind and a name:
 
-    @register("judge", "numbers_traceable")
-    class NumbersTraceable: ...
+    @register("environment", "tempdir")
+    class TempDir: ...
 
 YAML refers to it by that name, or by an `entry:` that imports it from any package
 on the Python path, `python:module:Class` (how an agent file names its adapter).
@@ -37,7 +37,6 @@ BUILT_IN = (
     "agenteval.environments.docker",
     "agenteval.users.scripted",
     "agenteval.users.llm",
-    "agenteval.judges.std",
 )
 
 ENTRY = re.compile(r"^python:(?P<module>[A-Za-z_][\w.]*):(?P<attr>[A-Za-z_]\w*)$")
