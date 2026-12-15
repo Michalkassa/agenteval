@@ -12,10 +12,15 @@ from pydantic import (
     Tag,
     ValidatorFunctionWrapHandler,
     WrapValidator,
+    field_validator,
     model_validator,
 )
 
+from agenteval.errors import did_you_mean
+
 Severity = Literal["critical", "major", "minor"]
+# What `review: always:` can name: a check's outcome on a run, or its severity.
+REVIEW_ALWAYS = ("failed", "error", "passed", "critical", "major", "minor")
 
 # The kind of a validation error whose message is shown exactly as written, with nothing
 # from the value quoted (see schema_problems).
@@ -60,14 +65,29 @@ class Review(Strict):
 
     sample: float | None = Field(default=None, ge=0, le=1)
     """Share of runs reviewed, 0 to 1. Default 0.1."""
-    always: list[str] | None = None
-    """Runs always reviewed, such as `failed` or `critical`. Default `failed`."""
+    always: list[str] | None = Field(
+        default=None, json_schema_extra={"items": {"enum": list(REVIEW_ALWAYS)}}
+    )
+    """Checks always reviewed: by outcome (`failed`, `error`, `passed`) or by severity
+    (`critical`, `major`, `minor`). Default `failed`."""
     reviewers: int | None = Field(default=None, ge=1)
     """Reviewers per run. Default 1."""
     blind: bool | None = None
     """Hide the automatic verdict and the run's settings from reviewers. Default true."""
     deadline: Duration | None = None
     """How long reviews may take, such as 30m, 48h or 7d. Default 48h."""
+
+    @field_validator("always")
+    @classmethod
+    def _known_words(cls, words: list[str] | None) -> list[str] | None:
+        unknown = [word for word in words or [] if word not in REVIEW_ALWAYS]
+        if unknown:
+            hint = did_you_mean(unknown[0], REVIEW_ALWAYS)
+            known = ", ".join(REVIEW_ALWAYS)
+            raise ValueError(
+                f"{unknown[0]!r} is not one of {known}." + (f" {hint}" if hint else "")
+            )
+        return words
 
     def resolved(self) -> Review:
         """This review with every unset field taken from REVIEW_DEFAULTS."""

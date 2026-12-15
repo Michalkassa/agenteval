@@ -1063,11 +1063,11 @@ Judges use a different model from the agent's, so the agent never marks its own 
 
 - **Every check is reviewable,** including `judge` checks and plain-code checks.
 - **Blind:** reviewers see the run (trace, files, final answer) and each check in plain words (from its `description` or rubric), but not the automatic verdict or the run's settings.
-- **Sampling:** default `sample: 0.1` of runs, spread across dimensions and settings, plus every run listed in `always` (default `failed`; commonly also `critical`).
+- **Sampling:** each check is sampled on its own: `sample` of the runs it was scored on (default 0.1, rounded up), spread evenly across settings and picked at random from a seed, so the same seed picks the same runs. On top of that, every check listed in `always` is reviewed (default `failed`). `always` names a check's outcome (`failed`, `error`, `passed`) or its severity (`critical`, `major`, `minor`), so `always: [failed, critical]` reviews every failed check and every critical one. A reviewer opens a run and judges only the checks picked on it. Control runs are never reviewed.
 - **Reviewers:** with two or more per run, agreement between reviewers is measured too.
 - **Agreement:** each check gets `human_agreement` (Cohen's kappa against reviewers). A metric is **confirmed** only once its sample has been reviewed and agreement meets the judge's threshold (default 0.7); until then the report marks it unconfirmed. For a judge check, agreement belongs to the judge that gave the verdicts, its model and its prompt: change either, and the metric is unconfirmed until reviewers check the new verdicts.
 - **Deadline:** unreviewed metrics stay unconfirmed after the review deadline (default 48 hours).
-- **Settings:** `review` takes `sample` (0 to 1, default 0.1), `always` (default `failed`), `reviewers` (default 1), `blind` (default `true`) and `deadline` (a duration such as `30m`, `48h` or `7d`; default `48h`). Unset fields come from the enclosing group or workflow, then from these defaults.
+- **Settings:** `review` takes `sample` (0 to 1, default 0.1), `always` (default `failed`), `reviewers` (default 1), `blind` (default `true`) and `deadline` (a duration such as `30m`, `48h` or `7d`; default `48h`). Unset fields come from the check, then its test, then the enclosing group or workflow, then from these defaults.
 - Reviews are done in `agenteval review <results>`.
 
 ---
