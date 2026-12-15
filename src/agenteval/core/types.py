@@ -160,6 +160,8 @@ class Test:
     # Where each named check is written (in the test or one of its groups), for
     # problems and reports that point back at the source.
     sources: dict[str, Location] = field(default_factory=dict)
+    # Each named check in plain words, for reviewers (design 8).
+    descriptions: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass

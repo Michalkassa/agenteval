@@ -263,6 +263,7 @@ def _test_to_dict(test: Test) -> dict[str, Any]:
             }
             for name, loc in test.sources.items()
         },
+        "descriptions": test.descriptions,
     }
 
 
@@ -283,6 +284,7 @@ def _test_from_dict(data: dict[str, Any]) -> Test:
             name: Location(Path(loc["file"]), loc["line"], loc["column"], loc["field"])
             for name, loc in data["sources"].items()
         },
+        descriptions=data.get("descriptions", {}),  # missing in runs saved before it
     )
 
 
