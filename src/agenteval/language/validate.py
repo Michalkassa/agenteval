@@ -1,7 +1,7 @@
 """`agenteval validate` (design 4.2 step 1, 13).
 
 Checks every file, every tool name used in tests against the agent's `tools`,
-and runs each definition's `examples` as self-tests (a `fail` example that
+and runs each check word's `examples` as self-tests (a `fail` example that
 passes means the check may be too loose).
 """
 
@@ -13,8 +13,9 @@ from typing import Any
 
 from agenteval.core.types import Test
 from agenteval.errors import LoadError, Location, Problem, did_you_mean, format_problems, suggest
+from agenteval.evaluation.evaluator import Evaluator
 from agenteval.judges.spec import judge_files, judges_in, model_for, read_judge
-from agenteval.language.expander import definition_problems, flatten_group
+from agenteval.language.expander import definition_problems, expand_checks, flatten_group
 from agenteval.language.grammar import CODE_JUDGE, FILE_KINDS
 from agenteval.language.libraries import Vocabulary, Word, resolve_use
 from agenteval.language.loader import (
@@ -29,6 +30,7 @@ from agenteval.language.project import project_file
 from agenteval.language.schema import DefineFile, GroupSpec, ProjectFile, WorkflowFile
 from agenteval.language.schema.project import PROJECT_FILE, JudgeSettings
 from agenteval.plugins import registry
+from agenteval.traces.recorded import RecordedRunError, read_recorded_run
 
 __all__ = [
     "check_tool_names",
@@ -70,6 +72,7 @@ def validate(paths: Iterable[Path] = (), project: Path | None = None) -> tuple[l
             for name, definition in file.model.define.items():
                 word = Word(name, definition, file.path, file.locate(("define", name)))
                 problems += definition_problems(word)
+            problems += run_examples(file, project, loaded)
 
     agents = _agents_by_suite(loaded, project)
     varied = _varied_models(loaded, project)
@@ -215,9 +218,8 @@ def check_judge_files(test: Test, project: Path) -> list[Problem]:
                 )
                 problems.append(Problem(location=location, message=message))
             elif not target.is_file():
-                nearby = target.parent.iterdir() if target.parent.is_dir() else ()
-                hint = did_you_mean(path, [_shown(p, project) for p in nearby if p.is_file()])
                 message = f"the {kind} file {path!r} does not exist."
+                hint = _closest_file(path, project)
                 problems.append(Problem(location=location, message=message, hint=hint))
     return problems
 
@@ -349,6 +351,81 @@ def project_words(project: Path | None = None) -> tuple[Vocabulary, list[Test]]:
     return vocab, tests
 
 
-def run_examples(define_file: Path) -> list[Problem]:
-    """Run each definition's `pass` and `fail` traces as self-tests (#17)."""
-    raise NotImplementedError
+def run_examples(
+    file: LoadedFile, project: Path, loaded: dict[Path, LoadedFile] | None = None
+) -> list[Problem]:
+    """Run each check word's `pass` and `fail` traces as self-tests (design 6.11, 9).
+
+    A word with params is given the arguments under `examples` → `with`. A `fail` trace
+    that passes means the check may be too loose; a `pass` trace that fails, that it
+    may be too strict. A trace that can't be read or checked is a problem too.
+    """
+    assert isinstance(file.model, DefineFile)
+    nowhere = Location(file=file.path, line=1, column=1, field="")
+    # Problems with the file itself are reported when it is validated, not here.
+    vocab, _ = resolve_use([_shown(file.path, project)], lambda _: nowhere, project, loaded)
+    problems: list[Problem] = []
+    for name, definition in file.model.define.items():
+        if definition.examples is not None and definition.is_ == "check":
+            problems += _word_examples(file, name, vocab, project)
+    return problems
+
+
+def _word_examples(file: LoadedFile, name: str, vocab: Vocabulary, project: Path) -> list[Problem]:
+    """The problems with one check word's examples, or with the arguments they give it."""
+    definition = vocab.words[name].definition
+    examples = definition.examples
+    assert examples is not None
+    at = ("define", name, "examples")
+    given = examples.with_ if examples.with_ is not None else {} if definition.params else True
+    expanded, found = expand_checks({name: {name: given}}, vocab, lambda _: file.locate(at))
+    if found:
+        return found  # the examples can't be run without the word's arguments
+    problems: list[Problem] = []
+    for kind, paths in (("pass", examples.pass_), ("fail", examples.fail)):
+        location = file.locate((*at, kind))
+        for path in paths:
+            problems += _run_example(name, expanded[name], path, kind, location, project)
+    return problems
+
+
+def _run_example(
+    name: str, check: Any, path: str, kind: str, location: Location, project: Path
+) -> list[Problem]:
+    """The problem, if any, with one recorded run listed under `pass` or `fail`."""
+    target = (project / path).resolve()
+    if not target.is_relative_to(project):
+        message = (
+            f"the trace {path!r} is outside the project; "
+            "examples are read only from the project folder."
+        )
+        return [Problem(location=location, message=message)]
+    if not target.is_file():
+        message = f"the trace {path!r} does not exist."
+        return [Problem(location=location, message=message, hint=_closest_file(path, project))]
+    try:
+        run = read_recorded_run(target.read_text(encoding="utf-8"), path)
+    except RecordedRunError as e:
+        return [Problem(location=location, message=str(e), hint=e.hint)]
+    except (OSError, UnicodeDecodeError) as e:
+        return [Problem(location=location, message=f"{path} cannot be read: {e}")]
+    score = Evaluator().evaluate_check(name, check, run)
+    if score.passed is None:
+        message = f"{path} could not be checked: {score.explanation}"
+    elif kind == "fail" and score.passed:
+        message = f"{path} passed, but it is listed under fail. The check may be too loose."
+    elif kind == "pass" and not score.passed:
+        message = (
+            f"{path} failed, but it is listed under pass ({score.explanation}). "
+            "The check may be too strict."
+        )
+    else:
+        return []
+    return [Problem(location=location, message=message)]
+
+
+def _closest_file(path: str, project: Path) -> str | None:
+    """'Did you mean ...?' for a file that doesn't exist, from the files beside it."""
+    folder = (project / path).resolve().parent
+    nearby = folder.iterdir() if folder.is_dir() else ()
+    return did_you_mean(path, [_shown(p, project) for p in nearby if p.is_file()])

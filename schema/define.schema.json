@@ -105,6 +105,20 @@
       "additionalProperties": false,
       "description": "Recorded runs this word must pass and fail; run as self-tests by `agenteval validate`.",
       "properties": {
+        "with": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The arguments the word is given for its examples, one per param.",
+          "title": "With"
+        },
         "pass": {
           "description": "Traces on which the word must hold.",
           "items": {

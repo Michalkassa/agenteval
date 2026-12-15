@@ -14,6 +14,8 @@ ParamType = Literal["text", "number", "list", "check", "matcher", "event", "subj
 class Examples(Strict):
     """Recorded runs this word must pass and fail; run as self-tests by `agenteval validate`."""
 
+    with_: dict[str, Any] | None = Field(default=None, alias="with")
+    """The arguments the word is given for its examples, one per param."""
     pass_: list[str] = Field(default_factory=list, alias="pass")
     """Traces on which the word must hold."""
     fail: list[str] = Field(default_factory=list)
