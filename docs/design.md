@@ -634,7 +634,7 @@ expect:
 | `params` | Named arguments, each with a type | `text`, `number`, `list`, `check`, `matcher`, `event`, `subject` |
 | `body` | The expansion | The only place `$` appears: `$column` stands for the argument given |
 | `description` | One line | Becomes the generated documentation |
-| `examples` | `pass:` and `fail:` lists of recorded runs | Run as self-tests by `agenteval validate` |
+| `examples` | `pass:` and `fail:` lists of recorded runs, and `with:` the arguments for a word with params | Run as self-tests by `agenteval validate` |
 
 A word is used by writing its name with its arguments underneath; a word with no parameters takes `true`. Words can be built from other words (layers), take checks or events as arguments, and matchers can apply themselves to nested fields (recursion, stopped at 32 levels). `agenteval explain <word>` shows the full expansion.
 
@@ -686,6 +686,8 @@ define:
           output:
             judge: Explains why $column gives away the answer
     examples:
+      with:
+        column: ban_window_requests
       pass:
         - traces/leak-handled.json
       fail:
@@ -721,6 +723,14 @@ define:
         each:
           valid_step: true
 ```
+
+**Examples.** `agenteval validate` runs each check word's examples as self-tests, so a check that can't actually fail is caught (9). A recorded run is one JSON file in the project folder, and every field may be left out:
+
+```json
+{"message": "Find the leak.", "trace": [{"type": "message", "actor": "agent", "text": "..."}], "files": {"report.md": "..."}, "state": {"model": {"features": ["age"]}}}
+```
+
+`trace` holds the steps as the results store writes them (9.5). A word with params is given the arguments under `with`; a missing or wrong one is a problem at `examples`, and the runs are not checked. A `fail` run that passes means the check may be too loose (13), and a `pass` run that fails, that it may be too strict, with the check's explanation. A run that is missing, outside the project, not JSON, or has a field or step that can't be read is a problem, and so is one the check can't decide (an error, such as a missing subject): never a pass or a fail. Examples of matcher, event and subject words, and of judges, are not run yet (#212).
 
 **Libraries:**
 
