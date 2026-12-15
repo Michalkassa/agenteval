@@ -32,6 +32,7 @@ from agenteval.language.grammar import (
 )
 from agenteval.language.libraries import Vocabulary, Word, resolve_use
 from agenteval.language.loader import LoadedFile
+from agenteval.language.plain_words import plain_words
 from agenteval.language.positions import NodePath
 from agenteval.language.schema.group import GroupBody, GroupSpec, InnerGroup, TestSpec
 
@@ -118,6 +119,10 @@ def _data(value: Any) -> Any:
     return value
 
 
+# A named check: expanded, where it is written, and in plain words.
+_Named = tuple[Any, Location, str]
+
+
 def flatten_group(
     file: LoadedFile, project: Path, loaded: dict[Path, LoadedFile] | None = None
 ) -> tuple[list[Test], list[Problem]]:
@@ -138,7 +143,7 @@ def flatten_group(
         at: NodePath,
         prefix: str,
         outer: dict[str, Any],
-        outer_checks: dict[str, tuple[Any, Location]],
+        outer_checks: dict[str, _Named],
         outer_vocab: Vocabulary,
     ) -> None:
         vocab = outer_vocab
@@ -158,22 +163,23 @@ def flatten_group(
             mine = _expand(child.expect, vocab, (*path, "expect"))
             tests.append(_test(f"{prefix}/{name}", child, settings, {**checks, **mine}))
 
-    def _expand(
-        named: dict[str, Any] | None, vocab: Vocabulary, at: NodePath
-    ) -> dict[str, tuple[Any, Location]]:
+    def _expand(named: dict[str, Any] | None, vocab: Vocabulary, at: NodePath) -> dict[str, _Named]:
         """Each named check, expanded, with where it is written."""
         if not named:
             return {}
         expanded, found = expand_checks(named, vocab, lambda p: file.locate((*at, *p)))
         problems.extend(found)
-        return {name: (check, file.locate((*at, name))) for name, check in expanded.items()}
+        return {
+            name: (check, file.locate((*at, name)), plain_words(named[name], vocab))
+            for name, check in expanded.items()
+        }
 
     walk(group, (), group.group, {}, {}, Vocabulary())
     return tests, problems
 
 
 def _test(
-    test_id: str, spec: TestSpec, settings: dict[str, Any], checks: dict[str, tuple[Any, Location]]
+    test_id: str, spec: TestSpec, settings: dict[str, Any], checks: dict[str, _Named]
 ) -> Test:
     given = settings.get("input", {})
     return Test(
@@ -181,14 +187,15 @@ def _test(
         message=given.get("message"),
         files=[Path(f) for f in given.get("files", [])],
         context=given.get("context", {}),
-        checks={name: check for name, (check, _) in checks.items()},
+        checks={name: check for name, (check, _, _) in checks.items()},
         held_out=spec.held_out,
         tags=list(spec.tags or []),
         replace_tools=settings.get("replace_tools", {}),
         agent=settings.get("agent"),
         user=settings.get("user"),
         review=settings.get("review", {}),
-        sources={name: where for name, (_, where) in checks.items()},
+        sources={name: where for name, (_, where, _) in checks.items()},
+        descriptions={name: words for name, (_, _, words) in checks.items()},
     )
 
 
