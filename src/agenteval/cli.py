@@ -215,8 +215,15 @@ def explain(word: str) -> None:
 
 @app.command()
 def docs(out: Annotated[Path, typer.Option()] = Path("docs/reference")) -> None:
-    """Build reference pages from every library."""
-    _todo("docs")
+    """Build reference pages from every library: `std` and each `define:` file.
+
+    Writes one Markdown page per library and an index into `--out`, from the project
+    folder.
+    """
+    from agenteval.reporting.docs import build_docs
+
+    pages = build_docs(Path.cwd(), Path.cwd() / out)
+    typer.echo(f"Wrote {len(pages)} {'page' if len(pages) == 1 else 'pages'} to {out}.")
 
 
 @app.command()
