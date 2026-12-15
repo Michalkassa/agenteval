@@ -30,6 +30,7 @@ from agenteval.core.types import Run, RunRecord, Score, Step, Test
 from agenteval.errors import Location
 
 FORMAT = 1
+MADE_FILE = "made.json"  # when the results folder was made, for the review deadline (8)
 
 Clock = Callable[[], datetime]
 
@@ -69,6 +70,8 @@ class ResultsStore:
                 root.mkdir()
             except FileExistsError:
                 continue
+            made = {"format": FORMAT, "made": clock().isoformat(timespec="seconds")}
+            (root / MADE_FILE).write_text(json.dumps(made) + "\n", encoding="utf-8")
             return cls(root, clock=clock, canary=canary)
         raise StoreError(f"could not find a free results folder for {name!r} in {base}")
 
@@ -124,6 +127,16 @@ class ResultsStore:
                     self._log_held_out(run, who)
                 return run
         raise StoreError(f"there is no run {run_id!r} in {self.root}")
+
+    def made(self) -> datetime | None:
+        """When this results folder was made; None for folders from before it was kept."""
+        path = self.root / MADE_FILE
+        if not path.is_file():
+            return None
+        try:
+            return datetime.fromisoformat(json.loads(path.read_text(encoding="utf-8"))["made"])
+        except (ValueError, KeyError, TypeError) as e:
+            raise StoreError(f"{path}: cannot read when the results were made: {e}") from None
 
     def held_out_log(self) -> list[dict[str, Any]]:
         path = self.root / "held_out_log.jsonl"
