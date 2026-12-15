@@ -15,7 +15,7 @@ from agenteval.core.types import Test
 from agenteval.errors import LoadError, Location, Problem, did_you_mean, format_problems, suggest
 from agenteval.evaluation.evaluator import Evaluator
 from agenteval.judges.spec import judge_files, judges_in, model_for, read_judge
-from agenteval.language.expander import definition_problems, flatten_group
+from agenteval.language.expander import definition_problems, expand_checks, flatten_group
 from agenteval.language.grammar import CODE_JUDGE, FILE_KINDS
 from agenteval.language.libraries import Vocabulary, Word, resolve_use
 from agenteval.language.loader import (
@@ -29,9 +29,8 @@ from agenteval.language.loader import (
 from agenteval.language.project import project_file
 from agenteval.language.schema import DefineFile, GroupSpec, ProjectFile, WorkflowFile
 from agenteval.language.schema.project import PROJECT_FILE, JudgeSettings
-
+from agenteval.plugins import registry
 from agenteval.traces.recorded import RecordedRunError, read_recorded_run
-from agenteval.plugins import registry main
 
 __all__ = [
     "check_tool_names",
