@@ -214,6 +214,24 @@ class NumbersTraceable: ...
 
 YAML names a plug-in by its registered name (`environment: tempdir`) or by an entry, `python:module:Class`, which imports the class from any package on the Python path; that is how an agent file names its adapter. Built-in plug-ins are registered before any lookup. An entry is checked when it is loaded, not halfway through a run: a module that isn't there, a misspelt class (with the closest name in that module), a failing import, or a class missing a method of its kind's protocol each give one clear error. In stored traces a step keeps only the fields that are set, and the hand-off source is written `from`, as event patterns write it.
 
+**Code judges.** Where an exact answer exists, a team writes the check in Python: a class with `judge(run) -> Score`, named in a check by `code_judge`, as an entry or a registered name. The class is made with no arguments; the check takes the `Score`'s verdict, value and explanation and keeps its own name. `code_judge` stands alone in its check, like an event check, and can be wrapped in a `define` word to give it a short name, a description and examples. A judge that can't be loaded, raises, gives something other than a `Score` or gives `passed: None` makes the check an error, and `agenteval validate` loads every code judge a check names, so a misspelt one is a problem at that check before any run.
+
+```python
+# eval/team_checks.py: found from the project folder, which is on the Python path
+from agenteval.core.types import Score
+
+class MentionsLeak:
+    def judge(self, run):
+        found = "churn_date" in (run.trace[-1].text or "")
+        return Score("mentions-leak", found, float(found), "names churn_date" if found else "never names churn_date")
+```
+
+```yaml
+expect:
+  mentions-leak:
+    code_judge: python:team_checks:MentionsLeak
+```
+
 Most adapters subclass `BaseAdapter` and write three methods: `connect(env, config)` starts the agent or reaches it, pointed at the environment's folder; `respond(message)` yields the steps the agent takes, in the agent's own tool names; `disconnect()` stops it. The base class provides `start`, `send` and `stop`:
 
 - It renames every tool to its test-side name from the agent file's `tools:`. A tool the file doesn't map keeps its own name.

@@ -21,6 +21,7 @@ from agenteval.core.types import Test
 from agenteval.errors import Location, Problem, did_you_mean, unknown_word
 from agenteval.judges.spec import read_judge
 from agenteval.language.grammar import (
+    CODE_JUDGE,
     COMBINATOR_PARTS,
     COMBINATORS,
     EVENT_CHECKS,
@@ -197,7 +198,9 @@ _PARAM = re.compile(r"\$([A-Za-z_][A-Za-z0-9_]*)")
 _NAMED = ("all", "any", "none")  # hold named checks
 _ONE = ("not", "if", "then", "else")  # hold one check
 _COUNTED = ("at_least", "at_most", "exactly")  # n of the named checks under `of`
-_BUILT_IN = frozenset((*SCORING_FIELDS, *SUBJECTS, *COMBINATORS, *COMBINATOR_PARTS, *EVENT_CHECKS))
+_BUILT_IN = frozenset(
+    (*SCORING_FIELDS, *SUBJECTS, *COMBINATORS, *COMBINATOR_PARTS, *EVENT_CHECKS, CODE_JUDGE)
+)
 _DEFAULTS = ("dimension", "severity")  # scoring fields a definition gives its uses
 
 
@@ -803,6 +806,7 @@ def built_in(word: str) -> str | None:
         (grammar.TRANSFORMS, "a transform: reshapes a subject (design 6.7)"),
         (grammar.COMBINATORS, "a combinator: combines named checks (design 6.9)"),
         (grammar.EVENT_CHECKS, "an event check (design 6.10)"),
+        ((grammar.CODE_JUDGE,), "a code judge: a check a Python class decides (design 5)"),
         (grammar.EVENT_FIELDS, "an event field, in an event pattern (design 6.10)"),
         (grammar.SCORING_FIELDS, "a scoring field, beside a check (design 6.12)"),
         (grammar.MATCHER_MODIFIERS, "a matcher setting, beside a matcher (design 6.8)"),
