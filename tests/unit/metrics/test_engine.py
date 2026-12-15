@@ -69,8 +69,18 @@ def test_per_check_by_hand() -> None:
 def test_dimensions_are_weighted_means_of_check_pass_rates() -> None:
     metrics = compute(RUNS).subject()
     # correctness: names-the-leak 0.5 × 3 + cites-numbers 0.75 × 1, over 4
-    assert metrics["correctness"] == {"score": pytest.approx(0.5625), "checks": 2}
-    assert metrics["unassigned"] == {"score": 0.75, "checks": 1}
+    assert metrics["correctness"] == {
+        "score": pytest.approx(0.5625),
+        "checks": 2,
+        "human_agreement": None,
+        "confirmed": False,
+    }
+    assert metrics["unassigned"] == {
+        "score": 0.75,
+        "checks": 1,
+        "human_agreement": None,
+        "confirmed": False,
+    }
 
 
 def test_splits() -> None:
