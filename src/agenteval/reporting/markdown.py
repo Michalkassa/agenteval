@@ -14,8 +14,8 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import quote
 
-from agenteval.core.types import Run
-from agenteval.metrics.engine import compute, setting_name
+from agenteval.core.types import Run, setting_name
+from agenteval.metrics.engine import compute
 from agenteval.review.status import Status, agreement, statuses
 from agenteval.review.store import Verdict, load
 from agenteval.traces.store import ResultsStore

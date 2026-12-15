@@ -3,7 +3,8 @@
 The review page and the report both start from the same picks: the sampler with the
 default review settings, each test's and each check's own `review:`, and a fixed seed.
 A run counts as reviewed for a check once it has as many reviewers as the check needs;
-each reviewer's latest verdict is the one that counts.
+each reviewer's latest verdict is the one that counts, and only while it reviewed the
+judge (model and prompt) that gave the run's current verdict (6.16).
 """
 
 from __future__ import annotations
@@ -23,7 +24,7 @@ SEED = 0  # the same picks every time
 UNITS = {"s": "seconds", "m": "minutes", "h": "hours", "d": "days"}
 
 # Each run and check's verdicts, by reviewer.
-Judged = dict[tuple[str, str], dict[str, bool]]
+Reviewed = dict[tuple[str, str], dict[str, bool]]
 
 
 @dataclass(frozen=True)
@@ -51,17 +52,21 @@ def needed(run: Run, check: str) -> int:
     return review_for(run, check, Review()).reviewers or 1
 
 
-def judged(verdicts: list[Verdict]) -> Judged:
-    found: Judged = defaultdict(dict)
+def judged(verdicts: list[Verdict], runs: list[Run]) -> Reviewed:
+    """Each reviewer's latest verdict per run and check, kept only if it reviewed the
+    judge behind the run's verdict for that check (a check with no judge has none)."""
+    judges = {(run.id, score.check): score.judged for run in runs for score in run.scores}
+    found: Reviewed = defaultdict(dict)
     for verdict in latest(verdicts):
-        found[verdict.run_id, verdict.check][verdict.reviewer] = verdict.passed
+        if judges.get((verdict.run_id, verdict.check)) == verdict.judged:
+            found[verdict.run_id, verdict.check][verdict.reviewer] = verdict.passed
     return found
 
 
 def agreement(runs: list[Run], verdicts: list[Verdict]) -> list[Agreement]:
     """Agreement between reviewers, for each check that two or more judged on some run."""
     by_check: dict[str, dict[str, dict[str, bool]]] = defaultdict(dict)
-    for (run_id, check), who in judged(verdicts).items():
+    for (run_id, check), who in judged(verdicts, runs).items():
         if len(who) >= 2:
             by_check[check][run_id] = who
     return [_agreement(check, by_check[check]) for check in _checks(runs) if check in by_check]
@@ -69,7 +74,7 @@ def agreement(runs: list[Run], verdicts: list[Verdict]) -> list[Agreement]:
 
 def statuses(runs: list[Run], verdicts: list[Verdict], made: datetime | None) -> list[Status]:
     """How far review has got on each check picked on any run."""
-    found = judged(verdicts)
+    found = judged(verdicts, runs)
     reviewed: Counter[str] = Counter()
     picks: Counter[str] = Counter()
     deadlines: dict[str, datetime | None] = {}

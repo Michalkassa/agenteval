@@ -49,7 +49,8 @@ def to_review(results: Path, reviewer: str) -> list[ReviewItem]:
 
     First come: anyone may take a check until it has as many reviewers as it needs.
     """
-    found = judged(load(results))
+    runs = ResultsStore(results).load_runs()
+    found = judged(load(results), runs)
 
     def open_to(run: Run, check: str) -> bool:
         who = found.get((run.id, check), {})
@@ -57,7 +58,7 @@ def to_review(results: Path, reviewer: str) -> list[ReviewItem]:
 
     left = [
         ReviewItem(item.run, tuple(c for c in item.checks if open_to(item.run, c)))
-        for item in picked(ResultsStore(results).load_runs())
+        for item in picked(runs)
     ]
     return [item for item in left if item.checks]
 
@@ -159,6 +160,7 @@ def _verdicts(
     if item is None:
         return None
     now = datetime.now(UTC)
+    judges = {score.check: score.judged for score in item.run.scores}
     verdicts = []
     for key, value in fields.items():
         if not key.startswith("verdict:"):
@@ -167,5 +169,8 @@ def _verdicts(
         if check not in item.checks or value not in VERDICTS:
             return None
         note = fields.get(f"note:{check}", "")
-        verdicts.append(Verdict(item.run.id, check, reviewer, VERDICTS[value], note, now))
+        passed = VERDICTS[value]
+        verdicts.append(
+            Verdict(item.run.id, check, reviewer, passed, note, now, judged=judges.get(check, ()))
+        )
     return verdicts

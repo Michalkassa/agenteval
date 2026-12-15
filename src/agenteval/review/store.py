@@ -16,6 +16,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from agenteval.core.types import Judged
+
 REVIEWS_FILE = "reviews.jsonl"  # in the results folder, beside the runs
 TEXT_FIELDS = ("run_id", "check", "reviewer", "note")
 
@@ -36,6 +38,7 @@ class Verdict:
     passed: bool
     note: str
     at: datetime
+    judged: tuple[Judged, ...] = ()  # the judge whose verdict was reviewed; none for code (6.16)
 
 
 def save(results: Path, verdict: Verdict) -> None:
@@ -88,6 +91,7 @@ def _read(line: str, where: str) -> Verdict:
         **{name: _text(data, name, where) for name in TEXT_FIELDS},
         passed=_passed(data, where),
         at=_at(data, where),
+        judged=_judged(data, where),
     )
 
 
@@ -103,6 +107,20 @@ def _passed(data: dict[str, Any], where: str) -> bool:
     if not isinstance(value, bool):
         raise ReviewFileError(f"{where}: passed must be true or false.")
     return value
+
+
+def _judged(data: dict[str, Any], where: str) -> tuple[Judged, ...]:
+    """The judge reviewed; verdicts saved before judges were kept have none."""
+    value = data.get("judged", [])
+    whole = isinstance(value, list) and all(
+        isinstance(j, dict)
+        and isinstance(j.get("model"), str)
+        and isinstance(j.get("prompt_hash"), str)
+        for j in value
+    )
+    if not whole:
+        raise ReviewFileError(f"{where}: judged must be a list of {{model, prompt_hash}}.")
+    return tuple(Judged(j["model"], j["prompt_hash"]) for j in value)
 
 
 def _at(data: dict[str, Any], where: str) -> datetime:
