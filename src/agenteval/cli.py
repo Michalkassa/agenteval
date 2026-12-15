@@ -139,16 +139,26 @@ def validate(paths: Annotated[list[Path] | None, typer.Argument()] = None) -> No
     """Check every file, tool names and each definition's examples.
 
     With no paths, every agenteval file in the working folder is checked, with every
-    file it reaches. Exits 1 if there are problems.
+    file it reaches. Exits 1 if there are problems. Examples that need a judge model
+    when none is set are listed as skipped, which is not a problem.
     """
-    from agenteval.language.validate import format_problems
-    from agenteval.language.validate import validate as check
+    from agenteval.errors import format_problem
+    from agenteval.language.validate import format_problems, validate_project
 
-    problems, files = check([_typed(p) for p in paths or []])
-    if problems:
-        typer.echo(format_problems(problems))
+    result = validate_project([_typed(p) for p in paths or []])
+    skipped = sorted(result.skipped, key=lambda p: (str(p.location.file), p.location.line))
+    count = len(skipped)
+    note = f" {count} {'example was' if count == 1 else 'examples were'} skipped." if count else ""
+    if result.problems:
+        typer.echo(format_problems(result.problems))
+    for example in skipped:
+        typer.echo(format_problem(example))
+    if result.problems:
+        if note:
+            typer.echo(note.strip())
         raise typer.Exit(1)
-    typer.echo(f"No problems in {files} {'file' if files == 1 else 'files'}.")
+    files = result.files
+    typer.echo(f"No problems in {files} {'file' if files == 1 else 'files'}.{note}")
 
 
 @app.command()

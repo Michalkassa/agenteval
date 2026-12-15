@@ -742,13 +742,19 @@ define:
           valid_step: true
 ```
 
-**Examples.** `agenteval validate` runs each check word's examples as self-tests, so a check that can't actually fail is caught (9). A recorded run is one JSON file in the project folder, and every field may be left out:
+**Examples.** `agenteval validate` runs each word's examples as self-tests, so a check that can't actually fail is caught (9). A recorded run is one JSON file in the project folder, and every field may be left out:
 
 ```json
 {"message": "Find the leak.", "trace": [{"type": "message", "actor": "agent", "text": "..."}], "files": {"report.md": "..."}, "state": {"model": {"features": ["age"]}}}
 ```
 
-`trace` holds the steps as the results store writes them (9.5). A word with params is given the arguments under `with`; a missing or wrong one is a problem at `examples`, and the runs are not checked. A `fail` run that passes means the check may be too loose (13), and a `pass` run that fails, that it may be too strict, with the check's explanation. A run that is missing, outside the project, not JSON, or has a field or step that can't be read is a problem, and so is one the check can't decide (an error, such as a missing subject): never a pass or a fail. Examples of matcher, event and subject words, and of judges, are not run yet (#212).
+`trace` holds the steps as the results store writes them (9.5). A word with params is given the arguments under `with`; a missing or wrong one is a problem at `examples`, and the runs are not checked. A `fail` run that passes means the check may be too loose (13), and a `pass` run that fails, that it may be too strict, with the check's explanation. A run that is missing, outside the project, not JSON, or has a field or step that can't be read is a problem, and so is one the check can't decide (an error, such as a missing subject): never a pass or a fail. A word is checked the way it is used: a check word as a check, a matcher word on `output`, an event word as `happened` (it passes when the event happens), and a subject word as `exists: true`. A judge in a word asks the judge model, and its replies go into the results folder's `judge-cache.jsonl`, so validating again asks nothing new. Without a judge model, those examples are listed as skipped, never as passed, and a skip alone does not make `validate` fail:
+
+```text
+checks/statistics.yaml:52:7  define.explains_leak.examples.pass
+  traces/leak-explained.json was skipped: it needs a judge model, and none is set. Set one under judge → model in agenteval.yaml.
+No problems in 7 files. 1 example was skipped.
+```
 
 **Libraries:**
 
