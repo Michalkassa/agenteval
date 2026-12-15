@@ -39,7 +39,7 @@ def sample_runs(runs: list[Run], settings: Review, seed: int = 0) -> list[Review
         if run.is_control:
             continue
         for score in run.scores:
-            review = _review_for(run, score.check, settings)
+            review = review_for(run, score.check, settings)
             if _always(review, score, run.test.checks.get(score.check)):
                 picked.add((run.id, score.check))
             sampled_from[score.check, review.sample or 0].append(run)
@@ -53,7 +53,7 @@ def sample_runs(runs: list[Run], settings: Review, seed: int = 0) -> list[Review
     return [item for item in items if item.checks]
 
 
-def _review_for(run: Run, check: str, workflow: Review) -> Review:
+def review_for(run: Run, check: str, workflow: Review) -> Review:
     """The review settings for one check: the workflow's, then the test's, then the check's."""
     spec = run.test.checks.get(check)
     own = spec.get("review") if isinstance(spec, dict) else None

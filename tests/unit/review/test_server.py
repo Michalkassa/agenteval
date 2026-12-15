@@ -95,10 +95,14 @@ def test_a_check_this_reviewer_judged_is_not_asked_again(results: Path) -> None:
     ]
 
 
-def test_another_reviewers_verdicts_do_not_count(results: Path) -> None:
-    save(results, verdict("churn/spots-leak#0", "leak-handled", reviewer="ben"))
+def test_with_two_reviewers_another_reviewers_verdict_leaves_the_check(tmp_path: Path) -> None:
+    store = ResultsStore.create(tmp_path, "careful")
+    run = make_run(0)
+    run.test.review = {"sample": 1, "reviewers": 2}
+    store.save_run(run)
+    save(store.root, verdict("churn/spots-leak#0", "leak-handled", reviewer="ben"))
 
-    assert len(to_review(results, "ana")[0].checks) == 2
+    assert len(to_review(store.root, "ana")[0].checks) == 2
 
 
 def test_a_run_with_every_check_judged_drops_out(results: Path) -> None:

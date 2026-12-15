@@ -2,18 +2,22 @@
 
 From one results folder: a summary per setting, then per setting the checks and
 dimensions, warnings (contaminated runs, files changed outside a run's folder), the
-worst runs with every check's explanation, and the run record. Baseline comparison,
-cost, agreement, coverage, controls and the held-out log come later (#155).
+worst runs with every check's explanation, and the run record; then where human review
+stands and how far reviewers agree. Baseline comparison, cost, judge agreement, coverage,
+controls and the held-out log come later (#155).
 """
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote
 
 from agenteval.core.types import Run
 from agenteval.metrics.engine import compute, setting_name
+from agenteval.review.status import Status, agreement, statuses
+from agenteval.review.store import Verdict, load
 from agenteval.traces.store import ResultsStore
 
 REPORT = "report.md"
@@ -21,10 +25,23 @@ WORST = 5  # failure examples shown
 SPLITS = ("all", "critical", "dev", "held_out")
 
 
-def build(results: Path, out: Path | None = None, baseline: Path | None = None) -> Path:
-    """Write the report for a results folder; `out` defaults to `report.md` inside it."""
+def build(
+    results: Path,
+    out: Path | None = None,
+    baseline: Path | None = None,
+    now: datetime | None = None,
+) -> Path:
+    """Write the report for a results folder; `out` defaults to `report.md` inside it.
+
+    `now` decides which review deadlines have passed; default the current time."""
     out = out or results / REPORT
-    out.write_text(render(results.name, ResultsStore(results).load_runs()), encoding="utf-8")
+    store = ResultsStore(results)
+    runs = store.load_runs()
+    text = render(results.name, runs)
+    if runs:
+        verdicts = load(results)
+        text += _review(runs, verdicts, store.made(), now or datetime.now(UTC))
+    out.write_text(text, encoding="utf-8")
     return out
 
 
@@ -70,6 +87,39 @@ def render(title: str, runs: list[Run]) -> str:
             lines.append(f"| {name} | {score} | {d['checks']} |")
     lines += _warnings(runs) + _worst(runs) + _record(runs)
     return "\n".join(lines) + "\n"
+
+
+def _review(runs: list[Run], verdicts: list[Verdict], made: datetime | None, now: datetime) -> str:
+    """The human review sections: review status per check, and agreement between reviewers."""
+    lines = []
+    found = statuses(runs, verdicts, made)
+    if found:
+        lines += ["", "## Human review", "", "| Check | Reviewed | Status |", "| --- | --- | --- |"]
+        for s in found:
+            reviewed = f"{s.reviewed} of {_count(s.picked, 'run')}"
+            lines.append(f"| {s.check} | {reviewed} | {_status(s, now)} |")
+    agreed = agreement(runs, verdicts)
+    if agreed:
+        lines += [
+            "",
+            "## Reviewer agreement",
+            "",
+            "| Check | Runs judged by 2+ | Agreed | Kappa |",
+            "| --- | --- | --- | --- |",
+        ]
+        lines += [f"| {a.check} | {a.runs} | {_pct(a.agreed)} | {a.kappa:.2f} |" for a in agreed]
+    return "\n".join(lines) + "\n" if lines else ""
+
+
+def _status(status: Status, now: datetime) -> str:
+    if status.reviewed == status.picked:
+        return "reviewed"
+    if status.deadline is None:
+        return "under review"
+    when = status.deadline.astimezone(UTC).strftime("%Y-%m-%d %H:%M UTC")
+    if now <= status.deadline:
+        return f"under review until {when}"
+    return f"unconfirmed: not reviewed by the deadline ({when})"
 
 
 def _warnings(runs: list[Run]) -> list[str]:

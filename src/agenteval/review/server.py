@@ -15,17 +15,17 @@ from pathlib import Path
 from typing import cast
 from urllib.parse import parse_qs
 
-from agenteval.language.schema.common import Review
+from agenteval.core.types import Run
 from agenteval.review.page import done_page, render_page, script_hash
-from agenteval.review.sampler import ReviewItem, sample_runs
-from agenteval.review.store import Verdict, latest, load, save
+from agenteval.review.sampler import ReviewItem
+from agenteval.review.status import judged, needed, picked
+from agenteval.review.store import Verdict, load, save
 from agenteval.traces.store import ResultsStore
 
 __all__ = ["make_server", "render_page", "serve", "to_review"]
 
 HOST = "127.0.0.1"
 PORT = 8765
-SEED = 0  # the same picks every time the page is opened
 MAX_BODY = 64_000  # bytes; one run's verdicts and notes fit easily
 TIMEOUT = 10  # seconds a request may stall before it is dropped
 # Sec-Fetch-Site values a browser sends for the page itself or a typed address.
@@ -45,12 +45,19 @@ class ReviewServer(ThreadingHTTPServer):
 
 
 def to_review(results: Path, reviewer: str) -> list[ReviewItem]:
-    """The checks picked for review that `reviewer` has not judged yet, run by run."""
-    judged = {(v.run_id, v.check) for v in latest(load(results)) if v.reviewer == reviewer}
-    picked = sample_runs(ResultsStore(results).load_runs(), Review(), seed=SEED)
+    """The picked checks still short of reviewers that `reviewer` has not judged, run by run.
+
+    First come: anyone may take a check until it has as many reviewers as it needs.
+    """
+    found = judged(load(results))
+
+    def open_to(run: Run, check: str) -> bool:
+        who = found.get((run.id, check), {})
+        return reviewer not in who and len(who) < needed(run, check)
+
     left = [
-        ReviewItem(item.run, tuple(c for c in item.checks if (item.run.id, c) not in judged))
-        for item in picked
+        ReviewItem(item.run, tuple(c for c in item.checks if open_to(item.run, c)))
+        for item in picked(ResultsStore(results).load_runs())
     ]
     return [item for item in left if item.checks]
 
