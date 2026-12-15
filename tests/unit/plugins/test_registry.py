@@ -149,7 +149,7 @@ def test_without_a_kind_any_object_loads(package: Path) -> None:
 def test_built_in_plugins_are_there_without_importing_them_first() -> None:
     assert {"tempdir", "docker"} <= set(registered("environment"))
     assert {"scripted", "llm"} <= set(registered("user"))
-    assert get("judge", "numbers_traceable")
+    assert "numbers_traceable" not in registered("judge")  # an example a team writes, not std
 
 
 def test_resolve_takes_a_name_or_an_entry(package: Path) -> None:

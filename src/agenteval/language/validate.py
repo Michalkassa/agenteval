@@ -30,7 +30,7 @@ from agenteval.language.loader import (
     parse_text,
     resolve,
 )
-from agenteval.language.project import project_file
+from agenteval.language.project import add_to_python_path, project_file
 from agenteval.language.schema import DefineFile, GroupSpec, ProjectFile, WorkflowFile
 from agenteval.language.schema.project import PROJECT_FILE, JudgeSettings
 from agenteval.plugins import registry
@@ -77,6 +77,10 @@ def validate_project(
     project = (project or Path.cwd()).resolve()
     skipped: list[Problem] = []
     problems: list[Problem] = []
+    try:
+        add_to_python_path(project)  # code judges import from it, as in `agenteval run`
+    except LoadError:
+        pass  # a broken agenteval.yaml is reported below, as any other file
     roots: list[Path] = []
     for path in list(paths) or [project]:
         if not path.exists():
