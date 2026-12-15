@@ -1069,6 +1069,7 @@ Judges use a different model from the agent's, so the agent never marks its own 
 - **Deadline:** unreviewed metrics stay unconfirmed after the review deadline (default 48 hours).
 - **Settings:** `review` takes `sample` (0 to 1, default 0.1), `always` (default `failed`), `reviewers` (default 1), `blind` (default `true`) and `deadline` (a duration such as `30m`, `48h` or `7d`; default `48h`). Unset fields come from the check, then its test, then the enclosing group or workflow, then from these defaults.
 - Reviews are done in `agenteval review <results>`.
+- **Storage:** verdicts are kept in `reviews.jsonl` in the results folder, one line each with the run, check, reviewer, verdict, note and time. Lines are only ever added, so a reviewer who changes their mind adds a new verdict, and the last one saved counts. A line that cannot be read is an error naming it; only a last line cut off mid-write is skipped, and the next save removes it.
 
 ---
 
