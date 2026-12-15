@@ -179,6 +179,14 @@ class RunRecord:
     tools_from: str | None = None  # where tool events came from: "log" or "wrapped" (5.1)
 
 
+DEFAULT_SETTING = "default"
+
+
+def setting_name(setting: dict[str, Any]) -> str:
+    """A setting as text, such as `model=gpt,temperature=0`; `default` when empty."""
+    return ",".join(f"{k}={v}" for k, v in sorted(setting.items())) or DEFAULT_SETTING
+
+
 @dataclass
 class Run:
     """One attempt at one test by one agent setting."""

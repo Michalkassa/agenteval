@@ -8,8 +8,14 @@ Produces the tree behind the `metrics` subject, one per setting:
 An error is never a pass, so it counts against the pass rate; `errors` says how many.
 pass@1 gives every test the same weight. pass@k and pass^k use k = the fewest runs any
 test has (the workflow's `repeats`). A dimension's `score` is the mean of its checks'
-pass rates, weighted by each check's `weight`. Control runs and human agreement come
-with review (v0.4).
+pass rates, weighted by each check's `weight`.
+
+Each check and dimension also gets `human_agreement`, Cohen's kappa between the
+automatic verdicts and the reviewers' (one pair per reviewer's latest verdict; errors
+left out), and `confirmed`: its picked runs all reviewed and agreement at least 0.7
+(design 8). A judge check's reviews count only for the judge they reviewed. Both are
+worked out per check across every setting, as the review sample is drawn across them;
+a dimension pools its checks' pairs and is confirmed when all its checks are.
 """
 
 from __future__ import annotations
@@ -19,16 +25,25 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field
 from typing import Any
 
-from agenteval.core.types import Run
+from agenteval.core.types import DEFAULT_SETTING, Run, setting_name
 from agenteval.evaluation.evaluator import Evaluator
-from agenteval.metrics.stats import pass_all_k, pass_at_k, wilson_interval
+from agenteval.metrics.stats import cohen_kappa, pass_all_k, pass_at_k, wilson_interval
+from agenteval.review.status import judged, statuses
 from agenteval.review.store import Verdict
 
 AGREEMENT_THRESHOLD = 0.7  # design 8
-DEFAULT_SETTING = "default"
 UNASSIGNED = "unassigned"
 
 Outcomes = dict[str, list[bool | None]]  # test id -> one outcome per run
+Pairs = list[tuple[bool, bool]]  # (automatic verdict, a reviewer's verdict)
+
+
+@dataclass(frozen=True)
+class HumanAgreement:
+    """How far reviewers agree with one check's verdicts."""
+
+    pairs: Pairs
+    confirmed: bool
 
 
 @dataclass
@@ -48,20 +63,46 @@ class Metrics:
         return {**found["dimensions"], **found["checks"], **found["splits"]}
 
 
-def setting_name(setting: dict[str, Any]) -> str:
-    return ",".join(f"{k}={v}" for k, v in sorted(setting.items())) or DEFAULT_SETTING
-
-
 def compute(runs: list[Run], verdicts: Iterable[Verdict] = ()) -> Metrics:
     """Metrics for every setting in `runs`, leaving out control runs."""
     grouped: dict[str, list[Run]] = defaultdict(list)
     for run in runs:
         if not run.is_control:
             grouped[setting_name(run.setting)].append(run)
-    return Metrics({name: _for_setting(group) for name, group in grouped.items()})
+    agreement = _human_agreement(
+        [run for group in grouped.values() for run in group], list(verdicts)
+    )
+    return Metrics({name: _for_setting(group, agreement) for name, group in grouped.items()})
 
 
-def _for_setting(runs: list[Run]) -> dict[str, Any]:
+def _human_agreement(runs: list[Run], verdicts: list[Verdict]) -> dict[str, HumanAgreement]:
+    """Each check's (automatic, human) pairs, and whether it is confirmed."""
+    reviewed = judged(verdicts, runs)
+    pairs: dict[str, Pairs] = defaultdict(list)
+    for run in runs:
+        for score in run.scores:
+            if score.passed is not None:
+                human = reviewed.get((run.id, score.check), {}).values()
+                pairs[score.check] += [(score.passed, passed) for passed in human]
+    done = {s.check for s in statuses(runs, verdicts, None) if s.reviewed == s.picked}
+    return {
+        check: HumanAgreement(found, check in done and _meets(_kappa(found)))
+        for check, found in pairs.items()
+    }
+
+
+def _kappa(pairs: Pairs) -> float | None:
+    if not pairs:
+        return None
+    automatic, human = zip(*pairs, strict=True)
+    return cohen_kappa(automatic, human)
+
+
+def _meets(kappa: float | None) -> bool:
+    return kappa is not None and kappa >= AGREEMENT_THRESHOLD
+
+
+def _for_setting(runs: list[Run], agreement: dict[str, HumanAgreement]) -> dict[str, Any]:
     evaluator = Evaluator()
     checks: dict[str, Outcomes] = defaultdict(lambda: defaultdict(list))
     splits: dict[str, Outcomes] = defaultdict(lambda: defaultdict(list))
@@ -83,9 +124,13 @@ def _for_setting(runs: list[Run]) -> dict[str, Any]:
                 False if False in critical else None if None in critical else True
             )
     check_rates = {name: rate(outcomes) for name, outcomes in checks.items()}
+    found = {name: agreement.get(name, HumanAgreement([], False)) for name in checks}
     return {
-        "checks": check_rates,
-        "dimensions": _dimensions(check_rates, specs),
+        "checks": {
+            name: {**r, **_confirmation(found[name].pairs, found[name].confirmed)}
+            for name, r in check_rates.items()
+        },
+        "dimensions": _dimensions(check_rates, specs, found),
         "splits": {name: rate(outcomes) for name, outcomes in splits.items()},
     }
 
@@ -112,14 +157,31 @@ def rate(outcomes: Outcomes) -> dict[str, Any]:
 
 
 def _dimensions(
-    rates: dict[str, dict[str, Any]], specs: dict[str, dict[str, Any]]
+    rates: dict[str, dict[str, Any]],
+    specs: dict[str, dict[str, Any]],
+    agreement: dict[str, HumanAgreement],
 ) -> dict[str, Any]:
     weighted: dict[str, list[tuple[float, float]]] = defaultdict(list)
+    members: dict[str, list[HumanAgreement]] = defaultdict(list)
     for name, found in rates.items():
         dimension = str(_field(specs[name], "dimension") or UNASSIGNED)
         weight = _field(specs[name], "weight")
         weighted[dimension].append((1.0 if weight is None else float(weight), found["pass_rate"]))
-    return {dimension: _weighted(pairs) for dimension, pairs in weighted.items()}
+        members[dimension].append(agreement[name])
+    return {
+        dimension: {
+            **_weighted(pairs),
+            **_confirmation(
+                [pair for a in members[dimension] for pair in a.pairs],
+                all(a.confirmed for a in members[dimension]),
+            ),
+        }
+        for dimension, pairs in weighted.items()
+    }
+
+
+def _confirmation(pairs: Pairs, confirmed: bool) -> dict[str, Any]:
+    return {"human_agreement": _kappa(pairs), "confirmed": confirmed}
 
 
 def _weighted(pairs: list[tuple[float, float]]) -> dict[str, Any]:

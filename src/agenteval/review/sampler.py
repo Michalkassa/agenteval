@@ -16,9 +16,8 @@ from dataclasses import dataclass
 from itertools import zip_longest
 from typing import Any
 
-from agenteval.core.types import Run, Score
+from agenteval.core.types import Run, Score, setting_name
 from agenteval.language.schema.common import Review
-from agenteval.metrics.engine import setting_name
 
 OUTCOME_WORDS = {True: "passed", False: "failed", None: "error"}
 
