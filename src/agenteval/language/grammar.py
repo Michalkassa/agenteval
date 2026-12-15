@@ -64,6 +64,9 @@ MATCHERS = {
 ALL_MATCHERS = frozenset(op for ops in MATCHERS.values() for op in ops)
 MATCHER_MODIFIERS = ("case_sensitive", "threshold", "tolerance", "min", "max")
 
+# 5 A check decided by a team's own Python class
+CODE_JUDGE = "code_judge"
+
 # 6.16 Judge settings, under `judge` in its long form
 JUDGE_SETTINGS = ("criteria", "task", "scale", "pass", "examples", "reference", "compare", "model")
 

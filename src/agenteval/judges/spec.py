@@ -223,17 +223,18 @@ def _answer(value: Any, key: str, what: str) -> tuple[str | FromFile | None, lis
     return None, [JudgeProblem((key,), message)]
 
 
-def judges_in(node: Any) -> Iterator[Any]:
-    """Every judge as written in a check: each value under a `judge` key, at any depth."""
+def judges_in(node: Any, key: str = "judge") -> Iterator[Any]:
+    """Every judge as written in a check: each value under a `judge` key (or `key`, such
+    as `code_judge`), at any depth."""
     if isinstance(node, list):
         for item in node:
-            yield from judges_in(item)
+            yield from judges_in(item, key)
     elif isinstance(node, dict):
-        for key, value in node.items():
-            if key == "judge":
+        for name, value in node.items():
+            if name == key:
                 yield value
             else:
-                yield from judges_in(value)
+                yield from judges_in(value, key)
 
 
 def judge_files(node: Any) -> list[tuple[str, str]]:

@@ -25,7 +25,14 @@ from agenteval.errors import did_you_mean
 from agenteval.evaluation import subjects
 from agenteval.evaluation.events import evaluate_event_check
 from agenteval.evaluation.matchers import MatchResult, error
-from agenteval.language.grammar import COMBINATORS, EVENT_CHECKS, SCORING_FIELDS, SUBJECTS
+from agenteval.judges.code import code_judge
+from agenteval.language.grammar import (
+    CODE_JUDGE,
+    COMBINATORS,
+    EVENT_CHECKS,
+    SCORING_FIELDS,
+    SUBJECTS,
+)
 
 Leaf = Callable[[dict[str, Any]], MatchResult]  # decides a check that is not a combinator
 
@@ -163,13 +170,20 @@ def _result(ok: bool, share: float, partial: bool, explanation: str) -> MatchRes
 def _subject_or_event(run: Run, spec: dict[str, Any]) -> MatchResult:
     if all(key in SUBJECTS for key in spec):
         return subjects.check(run, spec)
+    if CODE_JUDGE in spec:
+        beside = [key for key in spec if key != CODE_JUDGE]
+        if beside:
+            return error(
+                f"'{CODE_JUDGE}' stands alone in its check, but {beside[0]!r} is beside it"
+            )
+        return code_judge(spec[CODE_JUDGE], run)
     events = [key for key in spec if key in EVENT_CHECKS]
     if events:
         if len(spec) > 1:
             return error(f"the event check {events[0]!r} stands alone in its check")
         return evaluate_event_check(events[0], spec[events[0]], run.trace)
     unknown = next(key for key in spec if key not in SUBJECTS)
-    known = (*SUBJECTS, *COMBINATORS, *EVENT_CHECKS)
+    known = (*SUBJECTS, *COMBINATORS, *EVENT_CHECKS, CODE_JUDGE)
     message = f"{unknown!r} is not a subject, an event check or a combinator."
     hint = did_you_mean(unknown, known)
     return error(f"{message} {hint}" if hint else message)

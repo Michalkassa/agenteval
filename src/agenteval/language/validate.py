@@ -15,8 +15,8 @@ from agenteval.core.types import Test
 from agenteval.errors import LoadError, Location, Problem, did_you_mean, format_problems, suggest
 from agenteval.evaluation.evaluator import Evaluator
 from agenteval.judges.spec import judge_files, judges_in, model_for, read_judge
-from agenteval.language.expander import definition_problems, expand_checks, flatten_group
-from agenteval.language.grammar import FILE_KINDS
+from agenteval.language.expander import definition_problems, flatten_group
+from agenteval.language.grammar import CODE_JUDGE, FILE_KINDS
 from agenteval.language.libraries import Vocabulary, Word, resolve_use
 from agenteval.language.loader import (
     LoadedFile,
@@ -29,7 +29,9 @@ from agenteval.language.loader import (
 from agenteval.language.project import project_file
 from agenteval.language.schema import DefineFile, GroupSpec, ProjectFile, WorkflowFile
 from agenteval.language.schema.project import PROJECT_FILE, JudgeSettings
+
 from agenteval.traces.recorded import RecordedRunError, read_recorded_run
+from agenteval.plugins import registry main
 
 __all__ = [
     "check_tool_names",
@@ -88,6 +90,7 @@ def validate(paths: Iterable[Path] = (), project: Path | None = None) -> tuple[l
             own = _agent_models(runs_with, project) + varied.get(file.path.resolve(), [])
             problems += check_judge_models(test, own, settings)
             problems += check_judge_files(test, project)
+            problems += check_code_judges(test)
 
     return list(dict.fromkeys(problems)), len(loaded)
 
@@ -153,6 +156,22 @@ def check_tool_names(test: Test, agent: LoadedFile, project: Path) -> list[Probl
                     hint=did_you_mean(tool, known),
                 )
             )
+    return problems
+
+
+def check_code_judges(test: Test) -> list[Problem]:
+    """A problem for every `code_judge` that cannot be loaded, at the check naming it, so
+    a misspelt or wrong judge is found before any run (design 5)."""
+    problems: list[Problem] = []
+    for check_name, check in test.checks.items():
+        location = test.sources.get(check_name)
+        if location is None:
+            continue
+        for ref in dict.fromkeys(r for r in judges_in(check, CODE_JUDGE) if isinstance(r, str)):
+            try:
+                registry.resolve("judge", ref)
+            except registry.PluginError as failed:
+                problems.append(Problem(location=location, message=str(failed)))
     return problems
 
 
