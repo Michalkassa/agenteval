@@ -1441,7 +1441,7 @@ require:
 | `agenteval new <kind> <name>` | Writes a commented starter file; `new judge <name>` writes a judge word (6.16) |
 | `agenteval validate` | Checks every file, tool names and each definition's examples |
 | `agenteval explain <word>` | Shows what a word expands to, down to built-in grammar; for a judge, the prompt it builds |
-| `agenteval docs` | Builds reference pages from every library |
+| `agenteval docs` | Builds reference pages from every library: one Markdown page for `std` and for each `define:` file, at its own path, and `index.md` listing each word with its description. Each word shows its kind, description, params, defaults, a snippet of it in use and its examples. `--out` sets the folder (default `docs/reference`) |
 | `agenteval plan <workflow>` | Shows runs and review load without running; takes the same options as `run` |
 | `agenteval run <workflow>` | Runs it; `--concurrency 4` runs four at once (default 1); `--tests`, `--tags`, `--vary agent.config.model=q8` narrow it; `--held-out` includes held-out tests |
 | `agenteval review <results>` | Review page: one run, each check in plain words |
