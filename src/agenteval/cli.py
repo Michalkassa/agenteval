@@ -274,9 +274,43 @@ def run(
 
 
 @app.command()
-def review(results: Path) -> None:
+def review(
+    results: Path,
+    reviewer: Annotated[
+        str | None, typer.Option(help="Your name on the verdicts; default: your login name.")
+    ] = None,
+    port: Annotated[int, typer.Option(help="The port to serve the page on.")] = 8765,
+) -> None:
     """Review page: one run, each check in plain words."""
-    _todo("review")
+    import getpass
+
+    from agenteval.review import server
+    from agenteval.review.store import ReviewFileError
+    from agenteval.traces.store import StoreError
+
+    folder = _typed(results)
+    if not folder.is_dir():
+        typer.echo(f"{results}: there is no results folder here.", err=True)
+        raise typer.Exit(1)
+    name = reviewer or getpass.getuser()
+    try:
+        items = server.to_review(folder, name)
+    except (StoreError, ReviewFileError, OSError) as e:
+        typer.echo(f"{results}: {e}", err=True)
+        raise typer.Exit(1) from None
+    if not items:
+        typer.echo(f"Nothing to review in {results}.")
+        return
+    checks = sum(len(item.checks) for item in items)
+    typer.echo(
+        f"Reviewing {_plural(checks, 'check')} on {_plural(len(items), 'run')} as {name} "
+        f"at http://{server.HOST}:{port}. Press Ctrl+C to stop."
+    )
+    server.serve(folder, name, port=port)
+
+
+def _plural(count: int, noun: str) -> str:
+    return f"{count} {noun}" + ("" if count == 1 else "s")
 
 
 @app.command()
