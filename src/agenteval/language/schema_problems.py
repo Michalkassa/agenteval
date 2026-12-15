@@ -78,7 +78,9 @@ def _describe(
         return str(error["msg"]), None
     if kind == "value_error":
         message = error["msg"].removeprefix("Value error, ")
-        return message[:1].upper() + message[1:] + ("" if message.endswith(".") else "."), None
+        return message[:1].upper() + message[1:] + (
+            "" if message.endswith((".", "?")) else "."
+        ), None
     if kind in ("model_type", "dict_type"):
         return f"{field!r} must hold named entries, indented below it.", None
     if kind == "list_type":

@@ -96,7 +96,17 @@
             }
           ],
           "default": null,
-          "description": "Runs always reviewed, such as `failed` or `critical`. Default `failed`.",
+          "description": "Checks always reviewed: by outcome (`failed`, `error`, `passed`) or by severity\n(`critical`, `major`, `minor`). Default `failed`.",
+          "items": {
+            "enum": [
+              "failed",
+              "error",
+              "passed",
+              "critical",
+              "major",
+              "minor"
+            ]
+          },
           "title": "Always"
         },
         "reviewers": {
