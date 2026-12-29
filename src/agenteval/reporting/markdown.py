@@ -1,10 +1,10 @@
 """Markdown report (design 10).
 
 From one results folder: a summary per setting; per setting the checks and dimensions,
-each with its judge-human agreement, marked until confirmed; warnings (contaminated runs,
+each with its judge-human agreement, marked until confirmed; coverage; warnings (contaminated runs,
 files changed outside a run's folder); the worst runs with every check's explanation; and
 the run record. Then where human review stands and how far reviewers agree. Baseline
-comparison, cost, coverage, controls and the held-out log come later (#155).
+comparison, cost, controls and the held-out log come later (#155).
 """
 
 from __future__ import annotations
@@ -16,6 +16,7 @@ from typing import Any
 from urllib.parse import quote
 
 from agenteval.core.types import Run, setting_name
+from agenteval.metrics.coverage import coverage
 from agenteval.metrics.engine import compute
 from agenteval.review.status import Status, agreement, statuses
 from agenteval.review.store import Verdict, load
@@ -90,8 +91,30 @@ def render(title: str, runs: list[Run], verdicts: Iterable[Verdict] = ()) -> str
         for name, d in found["dimensions"].items():
             score = "—" if d["score"] is None else _pct(d["score"])
             lines.append(f"| {name} | {score} | {d['checks']} | {_agreement(d)} |")
-    lines += _warnings(runs) + _worst(runs) + _record(runs)
+    lines += _coverage(runs) + _warnings(runs) + _worst(runs) + _record(runs)
     return "\n".join(lines) + "\n"
+
+
+def _coverage(runs: list[Run]) -> list[str]:
+    """How often each check passed and failed, and which never failed (design 9.4)."""
+    rows = coverage(runs)
+    if not rows:
+        return []
+    controls = any(run.is_control for run in runs)
+    lines = [
+        "",
+        "## Coverage",
+        "",
+        "| Check | Passed | Failed | Errors | Failed on controls |",
+        "| --- | --- | --- | --- | --- |",
+    ]
+    for r in rows:
+        caught = r.control_failed if controls else "—"
+        lines.append(f"| {r.check} | {r.passed} | {r.failed} | {r.errored} | {caught} |")
+    never = [r.check for r in rows if r.never_failed]
+    if never:
+        lines += ["", f"Never failed, so probably testing nothing: {', '.join(never)}."]
+    return lines
 
 
 def _review(runs: list[Run], verdicts: list[Verdict], made: datetime | None, now: datetime) -> str:
