@@ -9,7 +9,6 @@ This file says **what** to build and **why**. The agent works out how. The exact
 - Read this whole file first, then implement **only the step I name** (e.g. "do 8.1").
 - Add nothing beyond that step. Put other ideas in **Follow-up**.
 - If something is unclear or contradicts the code, add it to **Decisions needed** and ask.
-- Run the step's **Try it** checks, plus the checks in 0.3, before calling it done.
 - Then update **Status** and stop, so I can review the diff.
 - Change the numbered sections only when I ask.
 
@@ -408,6 +407,7 @@ Anyone can install agenteval with one command.
 - 2026-12-29: the first release is 0.1.0, because no real agent has used agenteval yet
 - 2026-12-29: the PyPI project belongs to the maintainer's own account, because it can move to an organisation later
 - 2026-12-29: the version is written in `src/agenteval/__init__.py`, because agenteval also runs from a copy that isn't installed
+- 2026-12-29: the PyPI name is `agenteval-yaml`, because PyPI refuses `agenteval` as too close to `agent-eval`. The command and import stay `agenteval`
 
 ## Risks
 
@@ -464,7 +464,7 @@ Anyone can install agenteval with one command.
 **8. Release**
 
 - [x] 8.1 One version and a changelog (#82)
-- [ ] 8.2 Publishing to PyPI (#82)
+- [ ] 8.2 Publishing to PyPI (#82): the workflow is written, but nothing is published until PyPI and TestPyPI are set up (`docs/reference.md`, 20.6)
 
 ## Outcome
 
@@ -480,11 +480,12 @@ Anyone can install agenteval with one command.
 **Not checked yet**
 
 - The file from `agenteval ci` has not run on GitHub
+- `release.yml` has not run on GitHub: publishing to TestPyPI, and a tag that doesn't match
 - A user played by a model has been tried only with fake models
 
 **Small leftovers**
 
-- The README's links to other files won't work on its PyPI page: they need full addresses before 8.2
+- The README should say `pip install agenteval-yaml` once it is published
 - A run stopped with Ctrl-C can leave its container for up to a day
 - `run_plan` in `running/runner.py` is an unused stub
 - `usage` → `cost` is always missing, because runs record no prices

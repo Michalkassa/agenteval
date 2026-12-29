@@ -1953,6 +1953,34 @@ GREEN  .venv/bin/pytest --cov                              692 passed, coverage 
 - **An error is not a fail.** A check that can't be decided is an error, and never counts as a pass (9.3).
 - **No network in tests.** Judges, users and agents are replaced by fakes with fixed replies.
 
+### 20.6 Releasing
+
+`.github/workflows/release.yml` tests, builds and publishes. The package is `agenteval-yaml` on PyPI, because PyPI refuses names too close to an existing one, `agent-eval`. The command and the import are still `agenteval`, so the two can't be installed in the same environment.
+
+Once, before the first release, add a pending trusted publisher on both [PyPI](https://pypi.org/manage/account/publishing/) and [TestPyPI](https://test.pypi.org/manage/account/publishing/):
+
+| Field | PyPI | TestPyPI |
+| --- | --- | --- |
+| Project name | `agenteval-yaml` | `agenteval-yaml` |
+| Owner / repository | `Michalkassa` / `agenteval` | the same |
+| Workflow | `release.yml` | `release.yml` |
+| Environment | `pypi` | `testpypi` |
+
+For each release:
+
+1. Set `__version__` in `src/agenteval/__init__.py`, and the version's date in `CHANGELOG.md`. Merge to `main`.
+2. In the **Actions** tab, run **Release** by hand. It publishes to TestPyPI.
+3. Try it in a new environment. The second index has the dependencies:
+
+   ```bash
+   uv venv try && uv pip install --python try agenteval-yaml \
+     --index https://test.pypi.org/simple/ --index-strategy unsafe-best-match
+   ```
+
+4. Tag that commit and push the tag: `git tag v0.1.0 && git push origin v0.1.0`. It publishes to PyPI. If the tag isn't `v` and the version, the job fails and nothing is published.
+
+A version can be uploaded only once to each index, even if it is deleted there. To try again, use a version such as `0.1.0rc2`.
+
 ---
 
 ## 21. Continuous integration

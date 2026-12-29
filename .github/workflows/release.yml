@@ -1,0 +1,77 @@
+# Publishes the package. There is no key: PyPI trusts this file, in this repository, through the
+# environments named below (docs/reference.md, section 20.6).
+#
+#   push a tag such as v1.0.0         ->  PyPI, only if the tag is the version in the code
+#   "Run workflow" in the Actions tab ->  TestPyPI, to try a release out
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Test and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out
+        # This repository uses SHA-256 commit IDs, which actions/checkout does not
+        # support, so fetch the pushed commit with plain git instead.
+        run: |
+          git init --object-format=sha256 .
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+          git fetch --depth=1 origin "$GITHUB_SHA"
+          git checkout --detach FETCH_HEAD
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: false      # a release is built only from fresh downloads
+      - name: Install
+        run: |
+          uv venv --python 3.11 .venv
+          uv pip install --python .venv -e '.[dev]'
+      - name: The tag is the version
+        if: github.event_name == 'push'
+        run: |
+          version="v$(.venv/bin/agenteval --version)"
+          if [ "$GITHUB_REF_NAME" != "$version" ]; then
+            echo "::error::The tag is $GITHUB_REF_NAME, but the code is $version. Nothing was published."
+            exit 1
+          fi
+      - name: pytest --cov
+        run: .venv/bin/pytest --cov
+      - name: Build
+        run: uv build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: error
+
+  publish:
+    name: Publish
+    needs: build                   # starts only if the tag matched and the tests passed
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: ${{ github.event_name == 'push' && 'pypi' || 'testpypi' }}
+    permissions:
+      id-token: write              # lets PyPI check that this workflow is asking
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: false
+      - name: Publish to PyPI
+        if: github.event_name == 'push'
+        run: uv publish --trusted-publishing always
+      - name: Publish to TestPyPI
+        if: github.event_name == 'workflow_dispatch'
+        run: uv publish --trusted-publishing always --publish-url https://test.pypi.org/legacy/

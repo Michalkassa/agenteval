@@ -3,7 +3,7 @@ requires = ["hatchling>=1.27"]  # the first to write `license` as below
 build-backend = "hatchling.build"
 
 [project]
-name = "agenteval"
+name = "agenteval-yaml"  # PyPI refuses "agenteval": too close to "agent-eval"
 dynamic = ["version"]  # written once, in src/agenteval/__init__.py
 description = "Plug-and-play framework for evaluating any AI agent, with a small YAML test language, LLM judges and human review."
 readme = "README.md"
