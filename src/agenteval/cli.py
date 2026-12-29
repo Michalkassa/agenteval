@@ -321,7 +321,8 @@ def report(
         Path | None, typer.Option(help="Another results folder to compare with.")
     ] = None,
 ) -> None:
-    """Write `report.md` for a results folder and say where it is."""
+    """Write `report.md` and `report.html` for a results folder and say where they are."""
+    from agenteval.reporting.html import build as build_html
     from agenteval.reporting.markdown import build
     from agenteval.traces.store import StoreError
 
@@ -330,7 +331,9 @@ def report(
         raise typer.Exit(1)
     against = _typed(baseline) if baseline is not None else None
     try:
-        typer.echo(f"Report: {build(_typed(results), baseline=against)}")
+        written = build(_typed(results), baseline=against)
+        typer.echo(f"Report: {written}")
+        typer.echo(f"HTML: {build_html(_typed(results), written)}")
     except (StoreError, OSError) as e:
         typer.echo(f"{results}: {e}", err=True)
         raise typer.Exit(1) from None

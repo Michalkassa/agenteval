@@ -278,13 +278,18 @@ def _worst(runs: list[Run]) -> list[str]:
         lines += [f"### `{run.id}` ({setting_name(run.setting)})", ""]
         for score in run.scores:
             outcome = {True: "pass", False: "**fail**", None: "**error**"}[score.passed]
-            lines.append(f"- {score.check}: {outcome}: {score.explanation or '(no explanation)'}")
+            lines.append(f"- {score.check}: {outcome}: {_one_line(score.explanation)}")
         lines += [
             "",
             f"Trace: [traces/{quote(run.id, safe='')}.jsonl](traces/{quote(quote(run.id, safe=''))}.jsonl)",
             "",
         ]
     return lines[:-1]
+
+
+def _one_line(explanation: str) -> str:
+    """An explanation may quote the agent: a line of its own could pose as a heading."""
+    return " ".join(explanation.split()) or "(no explanation)"
 
 
 def _record(runs: list[Run]) -> list[str]:

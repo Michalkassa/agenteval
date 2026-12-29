@@ -24,11 +24,13 @@ from agenteval.language.loader import LoadedFile, Reference, load_file, load_rea
 from agenteval.language.project import project_file
 from agenteval.language.schema import WorkflowFile
 from agenteval.language.schema.agent import AgentFile
+from agenteval.language.schema.project import JudgeSettings
 from agenteval.language.schema.user import UserFile
 from agenteval.metrics.coverage import controls
 from agenteval.metrics.require import check_require, names_metric
 from agenteval.planning.planner import Plan, PlanError, PlannedRun, build_plan
 from agenteval.plugins.registry import PluginError
+from agenteval.reporting.html import build as build_html
 from agenteval.reporting.markdown import build as build_report
 from agenteval.running.canary import contaminate, find_canary
 from agenteval.running.fingerprint import changed, fingerprint
@@ -143,6 +145,7 @@ def run_workflow(path: Path, options: RunOptions, echo: Echo = print) -> int:
                 say,
                 lock,
                 options.concurrency > 1,
+                settings.judge,
             )
 
         if options.concurrency > 1 and len(runs) > 1:
@@ -166,7 +169,9 @@ def run_workflow(path: Path, options: RunOptions, echo: Echo = print) -> int:
         if decided is not None:
             passed = decided and _all_saved(loaded.plan, store)
     echo(f"Results in {store.root}")
-    echo(f"Report: {build_report(store.root)}")
+    report = build_report(store.root)
+    echo(f"Report: {report}")
+    echo(f"HTML: {build_html(store.root, report)}")
     return 0 if passed else 1
 
 
@@ -230,13 +235,14 @@ def _one(
     echo: Echo,
     lock: threading.RLock,
     overlapping: bool = False,
+    judge: JudgeSettings | None = None,
 ) -> bool | None:
     name = prefix + run_id(planned)
     try:
         agent = _file(loaded, "agent", agent_for(planned, loaded.workflow), project, AgentFile)
         user_ref = user_for(planned, loaded.workflow)
         user = _file(loaded, "user", user_ref, project, UserFile) if user_ref else None
-        parts = build_parts(planned, agent, user, project)
+        parts = build_parts(planned, agent, user, project, judge)
     except (RunSetupError, PluginError) as e:
         echo(f"error  {name}  {e}")
         return None

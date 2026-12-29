@@ -55,7 +55,7 @@ def build_prompt(judge: Judge, input: str, answer: str, swapped: bool = False) -
             judge.criteria,
             ["Verdicts:", *COMPARE_VERDICTS],
             [_compare_example(example) for example in judge.examples],
-            [COMPARE_DATA, "", "Input:", _block(input)],
+            [COMPARE_DATA, "", "Input:", block(input)],
             [("Answer A", first), ("Answer B", second)],
             COMPARE_REPLY,
         )
@@ -76,7 +76,7 @@ def build_prompt(judge: Judge, input: str, answer: str, swapped: bool = False) -
             DATA_NOT_INSTRUCTIONS if reference is None else DATA_WITH_REFERENCE,
             "",
             "Input:",
-            _block(input),
+            block(input),
         ],
         answers,
         REPLY,
@@ -100,7 +100,7 @@ def _layout(
             lines += ["", *example]
     lines += ["", *data]
     for label, text in answers:
-        lines += ["", f"{label}:", _block(text)]
+        lines += ["", f"{label}:", block(text)]
     lines += ["", reply]
     return "\n".join(lines)
 
@@ -110,10 +110,10 @@ def _level(level: Level) -> str:
 
 
 def _example(example: Example) -> list[str]:
-    lines = [] if example.input is None else ["Input:", _block(example.input)]
+    lines = [] if example.input is None else ["Input:", block(example.input)]
     if example.reference is not None:
-        lines += ["Reference answer:", _block(example.reference)]
-    lines += ["Answer:", _block(example.answer), f"Verdict: {example.verdict}"]
+        lines += ["Reference answer:", block(example.reference)]
+    lines += ["Answer:", block(example.answer), f"Verdict: {example.verdict}"]
     if example.reason is not None:
         lines.append(f"Reason: {example.reason}")
     return lines
@@ -121,17 +121,17 @@ def _example(example: Example) -> list[str]:
 
 def _compare_example(example: Example) -> list[str]:
     """A compare example: its answer as A, its other answer as B, its verdict as a letter."""
-    lines = [] if example.input is None else ["Input:", _block(example.input)]
-    lines += ["Answer A:", _block(example.answer)]
+    lines = [] if example.input is None else ["Input:", block(example.input)]
+    lines += ["Answer A:", block(example.answer)]
     if example.other is not None:
-        lines += ["Answer B:", _block(example.other)]
+        lines += ["Answer B:", block(example.other)]
     lines.append(f"Verdict: {LETTERS[example.verdict]}")
     if example.reason is not None:
         lines.append(f"Reason: {example.reason}")
     return lines
 
 
-def _block(text: str) -> str:
+def block(text: str) -> str:
     """`text` between the shortest markers, <<< and >>> or longer, that do not occur in it."""
     length = MARKER_LENGTH
     while "<" * length in text or ">" * length in text:
