@@ -203,3 +203,4 @@ class Run:
     state: dict[str, Any] = field(default_factory=dict)  # Environment.snapshot()
     initial_state: dict[str, Any] = field(default_factory=dict)  # state as the run began
     scores: list[Score] = field(default_factory=list)
+    control: str | None = None  # the control agent's path, for a control run

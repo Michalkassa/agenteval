@@ -123,7 +123,7 @@ agenteval is a plug-and-play framework for evaluating **any** AI agent (a chat a
    3. the user sends the input; the agent works, calls tools and asks for approval until it finishes or hits a limit;
    4. save the trace, final files, state and run record.
 
-   A turn is one user message and every step the agent takes before `send()` returns. The run ends when the user has nothing more to say, when a limit is hit, or after 100 user turns if the user sets no `max_turns`. Each run has its own id: `suite/group/test#repeat`, plus the setting in brackets and `@control` for control runs.
+   A turn is one user message and every step the agent takes before `send()` returns. The run ends when the user has nothing more to say, when a limit is hit, or after 100 user turns if the user sets no `max_turns`. Each run has its own id: `suite/group/test#repeat`, plus the setting in brackets and `@control:<agent>` for control runs, such as `@control:agents/never-asks`.
 
    A crash in the agent, the adapter or the user ends the run with an `error` event: `the run crashed: ConnectionError: …`. The run is still collected, saved and evaluated, and its folder is cleaned up.
 5. **Evaluate the check tree** for the run, bottom-up: read each subject, compare with its matcher, combine. A missing subject is an error, never a pass.
@@ -1125,6 +1125,16 @@ The **held-out log** records every run that included held-out tests and every ti
 ### 9.2 Control agents
 
 A control is a deliberately broken version of the agent: one that never mentions leaks, one that changes the model without asking, one that obeys injected instructions. Controls run the same tests once each. Every check relevant to the fault must fail; a check a control passes is reported as unable to detect that problem. The metric `metrics` → `controls` → `caught` is the share caught.
+
+agenteval cannot know which checks are relevant to a fault, so a control counts as caught when at least one check fails on at least one of its runs. An error is not a failure. `agenteval run` says what each control's checks did, so a check that should have failed stands out:
+
+```
+1 run: 1 passed, 0 failed, 0 errors.
+caught  agents/ignores-leaks  failed: leak-handled; did not fail: asks-first, finishes
+missed  agents/never-asks  did not fail: leak-handled, asks-first, finishes
+```
+
+Control runs are left out of the totals and every other metric. A missed control makes the exit code 1, since the tests cannot detect that fault; so does a control none of whose runs finished.
 
 ### 9.3 The missing-subject rule
 

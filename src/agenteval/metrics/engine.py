@@ -4,6 +4,7 @@ Produces the tree behind the `metrics` subject, one per setting:
     metrics -> <check> | <dimension> | critical | all | dev | held_out
     each -> runs, passes, errors, pass_rate, ci_lower, ci_upper,
             pass_at_1, pass_at_k, pass_all_k, k
+    metrics -> controls -> caught, when any control agent ran
 
 An error is never a pass, so it counts against the pass rate; `errors` says how many.
 pass@1 gives every test the same weight. pass@k and pass^k use k = the fewest runs any
@@ -27,6 +28,7 @@ from typing import Any
 
 from agenteval.core.types import DEFAULT_SETTING, Run, setting_name
 from agenteval.evaluation.evaluator import Evaluator
+from agenteval.metrics.coverage import controls_caught
 from agenteval.metrics.stats import cohen_kappa, pass_all_k, pass_at_k, wilson_interval
 from agenteval.review.status import judged, statuses
 from agenteval.review.store import Verdict
@@ -49,6 +51,7 @@ class HumanAgreement:
 @dataclass
 class Metrics:
     by_setting: dict[str, dict[str, Any]] = field(default_factory=dict)
+    controls_caught: float | None = None  # None when no control ran
 
     def subject(self, setting: str | None = None) -> dict[str, Any]:
         """The `metrics` subject for `require` rules: checks, dimensions and splits side by side."""
@@ -60,11 +63,13 @@ class Metrics:
             raise KeyError(
                 f"no runs in setting {name!r}; the settings are {', '.join(self.by_setting)}"
             )
-        return {**found["dimensions"], **found["checks"], **found["splits"]}
+        caught = self.controls_caught
+        controls = {} if caught is None else {"controls": {"caught": caught}}
+        return {**found["dimensions"], **found["checks"], **found["splits"], **controls}
 
 
 def compute(runs: list[Run], verdicts: Iterable[Verdict] = ()) -> Metrics:
-    """Metrics for every setting in `runs`, leaving out control runs."""
+    """Metrics for every setting in `runs`. Control runs count only towards `controls`."""
     grouped: dict[str, list[Run]] = defaultdict(list)
     for run in runs:
         if not run.is_control:
@@ -72,7 +77,10 @@ def compute(runs: list[Run], verdicts: Iterable[Verdict] = ()) -> Metrics:
     agreement = _human_agreement(
         [run for group in grouped.values() for run in group], list(verdicts)
     )
-    return Metrics({name: _for_setting(group, agreement) for name, group in grouped.items()})
+    return Metrics(
+        {name: _for_setting(group, agreement) for name, group in grouped.items()},
+        controls_caught(runs),
+    )
 
 
 def _human_agreement(runs: list[Run], verdicts: list[Verdict]) -> dict[str, HumanAgreement]:

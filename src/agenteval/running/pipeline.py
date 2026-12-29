@@ -1,9 +1,9 @@
 """End-to-end pipeline behind `agenteval run` (design 4.2).
 
 load and validate → expand → plan → for each run: set up, run, evaluate, save.
-Smoke runs go first; if any of them does not pass, nothing else runs. Human review,
-metrics and `require` come later; until then the exit code is 0 when every run
-passed and 1 otherwise.
+Smoke runs go first; if any of them does not pass, nothing else runs. `require` comes
+later; until then the exit code is 0 when every run of the real agent passed and every
+control agent was caught (design 9.2), and 1 otherwise.
 """
 
 from __future__ import annotations
@@ -25,6 +25,7 @@ from agenteval.language.project import project_file
 from agenteval.language.schema import WorkflowFile
 from agenteval.language.schema.agent import AgentFile
 from agenteval.language.schema.user import UserFile
+from agenteval.metrics.coverage import controls
 from agenteval.planning.planner import Plan, PlanError, PlannedRun, build_plan
 from agenteval.plugins.registry import PluginError
 from agenteval.reporting.markdown import build as build_report
@@ -142,9 +143,10 @@ def run_workflow(path: Path, options: RunOptions, echo: Echo = print) -> int:
 
         if options.concurrency > 1 and len(runs) > 1:
             with ThreadPoolExecutor(max_workers=options.concurrency) as pool:
-                outcomes += pool.map(one, runs)
+                done = list(pool.map(one, runs))
         else:
-            outcomes += [one(planned) for planned in runs]
+            done = [one(planned) for planned in runs]
+        outcomes += [o for planned, o in zip(runs, done, strict=True) if planned.control is None]
         if prefix and not all(o is True for o in outcomes):
             echo("A smoke run did not pass, so the other runs were not started.")
             return 1
@@ -152,9 +154,27 @@ def run_workflow(path: Path, options: RunOptions, echo: Echo = print) -> int:
     echo(
         f"{len(outcomes)} run{'' if len(outcomes) == 1 else 's'}: {counts[0]} passed, {counts[1]} failed, {counts[2]} errors."
     )
+    all_caught = _say_controls(loaded.plan, store, echo)
     echo(f"Results in {store.root}")
     echo(f"Report: {build_report(store.root)}")
-    return 0 if counts[0] == len(outcomes) else 1
+    return 0 if counts[0] == len(outcomes) and all_caught else 1
+
+
+def _say_controls(plan: Plan, store: ResultsStore, echo: Echo) -> bool:
+    """One line per control agent, in the workflow's order; whether all were caught."""
+    planned = list(dict.fromkeys(run.control for run in plan.controls))
+    if not planned:
+        return True
+    results = {result.control: result for result in controls(store.load_runs())}
+    for control in planned:
+        result = results.get(str(control))
+        if result is None:
+            echo(f"missed  {control}  no run finished")
+            continue
+        parts = (("failed", result.failed), ("did not fail", result.not_failed))
+        detail = "; ".join(f"{label}: {', '.join(names)}" for label, names in parts if names)
+        echo(f"{'caught' if result.caught else 'missed'}  {control}  {detail}")
+    return all(name in results and results[name].caught for name in map(str, planned))
 
 
 def _one(
