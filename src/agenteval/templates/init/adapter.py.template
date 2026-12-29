@@ -1,4 +1,4 @@
-"""How agenteval talks to your agent (design 5). Fill in the TODO.
+"""How agenteval talks to your agent (design 5).
 
 The agent runs as its own process, in the run's folder, not inside agenteval. Then it
 sees only what that run was given, and nothing it remembers outlives the run (9.6).
@@ -6,14 +6,16 @@ sees only what that run was given, and nothing it remembers outlives the run (9.
 
 import subprocess
 import sys
+from pathlib import Path
 
 from agenteval.adapters.base import BaseAdapter
 from agenteval.core.types import Step
 
-# TODO: the command that asks your agent one question, such as ["python", "-m", "my_agent"],
-# or set `command:` under `config:` in the agent file in agents/. It gets the message as its last
-# argument and prints the answer. For an agent that keeps running (a server, a chat loop),
-# start it in connect(), talk to it in respond() and stop it in disconnect().
+# TODO: set `command:` under `config:` in the agent file in agents/: what asks your agent one
+# question. It gets the message as its last argument and prints the answer. It runs in the run's
+# folder, so write AGENT_ROOT for your repository. For an agent that keeps running (a server, a
+# chat loop), start it in connect(), talk to it in respond() and stop it in disconnect().
+AGENT_ROOT = Path(__file__).resolve().parents[1]
 STUB = [sys.executable, "-c", "import sys; print('TODO: call your agent with', repr(sys.argv[1]))"]
 
 
@@ -22,7 +24,8 @@ class Adapter(BaseAdapter):
         """env.workdir is the run's folder: the agent's only working folder, and where
         anything it remembers must go. env.test is the test, with its context."""
         self.env = env
-        self.command = config.get("command", STUB)
+        command = config.get("command", STUB)
+        self.command = [word.replace("AGENT_ROOT", str(AGENT_ROOT)) for word in command]
         self.timeout = config.get("timeout", 300)
 
     def respond(self, message):

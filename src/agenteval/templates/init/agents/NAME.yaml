@@ -3,8 +3,15 @@ entry: python:adapter:Adapter  # eval/adapter.py
 # tools:                       # test-side name: the agent's own name
 #   read_file: fs_read
 # config:                      # handed to the adapter; vary can override it
-#   command: [python, -m, my_agent]   # run in the run's folder, with the message last
+#   command:                   # run with the message last; prints the answer
+#     - python
+#     - AGENT_ROOT/agent.py    # AGENT_ROOT: your repository
 #   timeout: 300
 #   model: my-model
+# container:                   # without one, an agent that runs code can read its tests
+#   image: python:3.13-slim    # with everything your agent needs
+#   show:                      # all it sees of your repository
+#     - agent.py
+#   network: true              # to reach a model server
 limits:
   max_steps: 50
