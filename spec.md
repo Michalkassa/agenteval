@@ -388,17 +388,9 @@ Anyone can install agenteval with one command.
 
 ## Decisions needed
 
-- **Which licence?** The repository has none, so others may not legally use it.
-  - Options: MIT or Apache-2.0
-  - Agent suggests: MIT, because it is the shortest and the most common for small tools
-  - Answer:
-- **Is the first release 1.0.0 or 0.1.0?**
-  - Options: 1.0.0 or 0.1.0
-  - Agent suggests: 0.1.0, because no real agent has used agenteval yet, and D2 may show that something must change
-  - Answer:
-- **Who owns the PyPI project?** The name `agenteval` was free on 2026-12-29.
-  - Options: your own account or an organisation
-  - Agent suggests: your own account, because it can be moved to an organisation later
+- **Where should 8.1 say the version is?** Its **Try it** says "the version in `pyproject.toml`", but the one place is now `src/agenteval/__init__.py`, which `pyproject.toml` reads.
+  - Options: change those words, or move the version to `pyproject.toml`
+  - Agent suggests: change the words, because the copy in `eval/agenteval` runs without being installed and can't read a package's details
   - Answer:
 
 ## Decisions made
@@ -412,6 +404,10 @@ Anyone can install agenteval with one command.
 - 2026-12-29: tests are reviewed in the pull request, not before the code, because it is faster
 - 2026-12-29: containers also hide `.git`, because committed tests can be read from the history
 - 2026-12-29: this file has the plan and `docs/reference.md` the details, because an agent should be able to read the whole plan at once
+- 2026-12-29: the licence is MIT, because it is short and common for small tools
+- 2026-12-29: the first release is 0.1.0, because no real agent has used agenteval yet
+- 2026-12-29: the PyPI project belongs to the maintainer's own account, because it can move to an organisation later
+- 2026-12-29: the version is written in `src/agenteval/__init__.py`, because agenteval also runs from a copy that isn't installed
 
 ## Risks
 
@@ -467,7 +463,7 @@ Anyone can install agenteval with one command.
 
 **8. Release**
 
-- [ ] 8.1 One version and a changelog (#82)
+- [x] 8.1 One version and a changelog (#82)
 - [ ] 8.2 Publishing to PyPI (#82)
 
 ## Outcome
@@ -488,6 +484,7 @@ Anyone can install agenteval with one command.
 
 **Small leftovers**
 
+- The README's links to other files won't work on its PyPI page: they need full addresses before 8.2
 - A run stopped with Ctrl-C can leave its container for up to a day
 - `run_plan` in `running/runner.py` is an unused stub
 - `usage` → `cost` is always missing, because runs record no prices
