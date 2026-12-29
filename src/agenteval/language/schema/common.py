@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import Annotated, Any, Literal
 
 from pydantic import (
@@ -25,6 +26,7 @@ REVIEW_ALWAYS = ("failed", "error", "passed", "critical", "major", "minor")
 # The kind of a validation error whose message is shown exactly as written, with nothing
 # from the value quoted (see schema_problems).
 AS_WRITTEN = "as_written"
+VARIABLE_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*\Z")
 
 # A duration such as 30m, 48h or 7d.
 Duration = Annotated[str, Field(pattern=r"^[1-9][0-9]*(s|m|h|d)$")]

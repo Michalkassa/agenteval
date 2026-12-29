@@ -70,6 +70,7 @@ Each run also writes a report, `report.md` and `report.html`, with intervals, co
 | **Judges you can read** | Task, criteria, scale and examples in YAML. `agenteval explain` prints the exact prompt: nothing is hidden |
 | **15 ready judges** | Honesty, safety, human control, scope, cost and more, as starting points to copy |
 | **Your own vocabulary** | Turn a check you repeat into one word, with recorded runs that test it |
+| **Isolation** | Each run gets a fresh folder, or a Docker container that cannot see its tests |
 | **Simulated users** | Scripted replies, or a model playing a persona |
 | **Honest numbers** | Repeats, confidence intervals and paired comparisons. A check that can't be decided is an error, never a pass |
 | **Tests that are tested** | Broken control agents must be caught, held-out tests are logged, and coverage shows checks that never fail |
@@ -103,6 +104,6 @@ The [user guide](spec.md#19-user-guide) goes from here to your first real test.
 
 ## Status
 
-The language, running, judges, review, reports and workflows are built and tested. Before v1.0, two things are left: running agents in containers, and publishing to PyPI. Until then, a run works in a temporary folder, which does not confine an agent that runs code. The full checklist is in [spec.md](spec.md#status).
+The language, running, judges, review, reports and workflows are built and tested. Before v1.0, one thing is left: publishing to PyPI. The full checklist is in [spec.md](spec.md#status).
 
 Everything else is in **[spec.md](spec.md)**: the language, every command, the design and how to contribute.

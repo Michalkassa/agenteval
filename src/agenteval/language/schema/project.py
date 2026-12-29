@@ -2,16 +2,13 @@
 
 from __future__ import annotations
 
-import re
-
 from pydantic import field_validator
 from pydantic_core import PydanticCustomError
 
-from agenteval.language.schema.common import AS_WRITTEN, Strict
+from agenteval.language.schema.common import AS_WRITTEN, VARIABLE_NAME, Strict
 
 PROJECT_FILE = "agenteval.yaml"
 OLLAMA_URL = "http://localhost:11434/v1"
-VARIABLE_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
 
 class JudgeSettings(Strict):

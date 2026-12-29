@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any
 
 from agenteval.core.types import Test
+from agenteval.environments.container import ContainerEnvironment
 from agenteval.errors import Problem, format_problems
 from agenteval.evaluation.evaluator import Evaluator
 from agenteval.judges.cache import CACHE_FILE
@@ -242,7 +243,7 @@ def _one(
         agent = _file(loaded, "agent", agent_for(planned, loaded.workflow), project, AgentFile)
         user_ref = user_for(planned, loaded.workflow)
         user = _file(loaded, "user", user_ref, project, UserFile) if user_ref else None
-        parts = build_parts(planned, agent, user, project, judge)
+        parts = build_parts(planned, agent, user, project, judge, agent_root, store.root.parent)
     except (RunSetupError, PluginError) as e:
         echo(f"error  {name}  {e}")
         return None
@@ -261,6 +262,11 @@ def _one(
                 if overlapping
                 else ""
             )
+        )
+    if isinstance(parts.env, ContainerEnvironment) and parts.env.bypassed:
+        echo(
+            f"warning  {name}  the agent ran outside its container: "
+            "its adapter never used env.command"
         )
     run.scores = evaluator.evaluate_run(run)
     where = find_canary(run, store.canary) if store.canary else None

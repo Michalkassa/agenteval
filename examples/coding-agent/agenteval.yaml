@@ -1,3 +1,3 @@
 project: coding-agent
-agent_root: .
+agent_root: agent              # the stand-in agent; usually this is `..`
 results: results

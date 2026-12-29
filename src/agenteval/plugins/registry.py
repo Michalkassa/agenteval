@@ -34,7 +34,7 @@ PROTOCOLS: dict[str, type] = {
 # Modules whose plug-ins register themselves on import, loaded before any lookup.
 BUILT_IN = (
     "agenteval.environments.tempdir",
-    "agenteval.environments.docker",
+    "agenteval.environments.container",
     "agenteval.users.scripted",
     "agenteval.users.llm",
 )

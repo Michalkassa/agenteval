@@ -12,7 +12,8 @@ from pathlib import Path
 from typing import Any
 
 from agenteval.adapters.base import BaseAdapter
-from agenteval.environments.tempdir import TempDirEnvironment
+from agenteval.environments.container import ContainerEnvironment
+from agenteval.environments.tempdir import SetupError, TempDirEnvironment
 from agenteval.language.schema.agent import AgentFile
 from agenteval.language.schema.project import JudgeSettings
 from agenteval.language.schema.user import UserFile
@@ -73,9 +74,12 @@ def build_parts(
     user: UserFile | None,
     project: Path,
     judge: JudgeSettings | None = None,
+    agent_root: Path | None = None,
+    results: Path | None = None,
 ) -> RunParts:
     """Everything one run needs. Nothing is started yet. `judge` says which server, and by
-    default which model, plays an llm user."""
+    default which model, plays an llm user. A container shows the agent's code in
+    `agent_root` (default: the folder above the project) but neither project nor `results`."""
     if user is None:
         raise RunSetupError(
             f"test {planned.test.id} has no user: set `user:` in the workflow or the test"
@@ -90,6 +94,20 @@ def build_parts(
     return RunParts(
         adapter=adapter,
         user=LLMUser(user, judge) if user.type == "llm" else ScriptedUser(user),
-        env=TempDirEnvironment(project),
+        env=_environment(agent, project, agent_root or project.parent, results),
         config=apply_setting(agent.config, planned.setting),
     )
+
+
+def _environment(
+    agent: AgentFile, project: Path, agent_root: Path, results: Path | None
+) -> TempDirEnvironment:
+    if agent.container is None:
+        return TempDirEnvironment(project)
+    try:
+        ContainerEnvironment.check()
+        return ContainerEnvironment(
+            project, agent.container, agent_root, results or project / "results"
+        )
+    except SetupError as e:
+        raise RunSetupError(f"agent {agent.agent}: {e}") from None

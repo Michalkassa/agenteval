@@ -60,9 +60,14 @@ class TempDirEnvironment:
                 shutil.copy2(source, target)
         self.initial_files = self.read_files()
 
+    def command(self, args: list[str]) -> list[str]:
+        """How to run `args` where the agent belongs. Here, that is this machine as it is; in
+        a container environment, the container."""
+        return args
+
     def snapshot(self) -> dict[str, Any]:
         state = self._folder() / STATE_FILE
-        if not state.is_file():
+        if not state.is_file() or not self._inside(state):
             return {}
         try:
             data = json.loads(state.read_text(encoding="utf-8"))
@@ -76,8 +81,13 @@ class TempDirEnvironment:
         return {
             path.relative_to(folder).as_posix(): path.read_bytes()
             for path in sorted(folder.rglob("*"))
-            if path.is_file()
+            if path.is_file() and self._inside(path)
         }
+
+    def _inside(self, path: Path) -> bool:
+        """Whether a path stays in the folder once links are followed. A link out of it is
+        not a file the agent left: reading it would read this machine's files."""
+        return path.resolve().is_relative_to(self._folder().resolve())
 
     def cleanup(self) -> None:
         if self.workdir is not None:

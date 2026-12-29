@@ -2,27 +2,26 @@
 
 import json
 import subprocess
-import sys
 from pathlib import Path
 
 from agenteval.adapters.base import BaseAdapter
 from agenteval.core.types import Step
 
-AGENT = Path(__file__).with_name("stub_agent.py")
+AGENT = Path(__file__).parent / "agent" / "stub_agent.py"
 
 
 class Adapter(BaseAdapter):
     tools_from = "log"
 
     def connect(self, env, config):
-        self.workdir = env.workdir
+        self.env = env
         fault = config.get("fault")
-        self.command = [sys.executable, str(AGENT), *(["--fault", fault] if fault else [])]
+        self.command = ["python3", str(AGENT), *(["--fault", fault] if fault else [])]
 
     def respond(self, message):
         done = subprocess.run(
-            [*self.command, message],
-            cwd=self.workdir,
+            self.env.command([*self.command, message]),  # in the container, if there is one
+            cwd=self.env.workdir,
             capture_output=True,
             text=True,
             timeout=120,

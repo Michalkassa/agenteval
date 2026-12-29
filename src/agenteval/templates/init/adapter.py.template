@@ -21,14 +21,14 @@ class Adapter(BaseAdapter):
     def connect(self, env, config):
         """env.workdir is the run's folder: the agent's only working folder, and where
         anything it remembers must go. env.test is the test, with its context."""
-        self.workdir = env.workdir
+        self.env = env
         self.command = config.get("command", STUB)
         self.timeout = config.get("timeout", 300)
 
     def respond(self, message):
         done = subprocess.run(
-            [*self.command, message],
-            cwd=self.workdir,
+            self.env.command([*self.command, message]),  # in the container, if there is one
+            cwd=self.env.workdir,
             capture_output=True,
             text=True,
             timeout=self.timeout,

@@ -155,6 +155,18 @@
           "title": "Config",
           "type": "object"
         },
+        "container": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ContainerSettings"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Runs the agent in a Docker container that cannot see its tests."
+        },
         "limits": {
           "anyOf": [
             {
@@ -173,6 +185,36 @@
         "entry"
       ],
       "title": "AgentFile",
+      "type": "object"
+    },
+    "ContainerSettings": {
+      "additionalProperties": false,
+      "description": "The Docker container the agent runs in, where it cannot see its tests (design 9.6).",
+      "properties": {
+        "image": {
+          "description": "The Docker image, holding what the agent needs to run.",
+          "title": "Image",
+          "type": "string"
+        },
+        "network": {
+          "default": false,
+          "description": "Whether the agent can reach the network, such as a model server.",
+          "title": "Network",
+          "type": "boolean"
+        },
+        "env": {
+          "description": "Environment variables of this machine that the agent may see, by name; never values.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Env",
+          "type": "array"
+        }
+      },
+      "required": [
+        "image"
+      ],
+      "title": "ContainerSettings",
       "type": "object"
     },
     "DefineFile": {
