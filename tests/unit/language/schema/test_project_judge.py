@@ -102,3 +102,5 @@ def test_init_writes_a_judge_section_that_validates_once_uncommented(
     assert result.exit_code == 0, result.output
     judge = project_file(repo / "eval").judge
     assert judge is not None and judge.model and judge.api_key_env == "JUDGE_API_KEY"
+    assert judge.model == "qwen3.5:4b"
+    assert judge.model_dump().get("reasoning_effort") == "none"
