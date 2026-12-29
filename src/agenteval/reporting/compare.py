@@ -7,6 +7,7 @@ from pathlib import Path
 
 from agenteval.core.types import Run
 from agenteval.metrics.paired import Row, compare_runs
+from agenteval.metrics.win_rate import Tally, WinRate
 from agenteval.traces.store import ResultsStore
 
 
@@ -29,6 +30,27 @@ def comparison(a: list[Run], b: list[Run]) -> str:
         *(_line(row, row.name) for row in found.checks),
     ]
     return "\n".join(lines)
+
+
+def preference(word: str, found: WinRate) -> str:
+    """Which set's answers the judge word prefers, as Markdown (design 6.16)."""
+    lines = [
+        f"## Which answers does {word} prefer?",
+        "",
+        "| Test | First wins | Ties | Second wins | Errors | Win rate of the first (95% CI) |",
+        "| --- | --- | --- | --- | --- | --- |",
+        _tally(found.overall, f"**{found.overall.name}**"),
+        *(_tally(test, test.name) for test in found.tests),
+    ]
+    return "\n".join(lines) + "\n"
+
+
+def _tally(tally: Tally, name: str) -> str:
+    rate = "—"
+    if tally.rate is not None and tally.interval is not None:
+        low, high = tally.interval
+        rate = f"{tally.rate * 100:.0f}% ({low * 100:.0f}%–{high * 100:.0f}%)"
+    return f"| {name} | {tally.wins} | {tally.ties} | {tally.losses} | {tally.errors} | {rate} |"
 
 
 def _line(row: Row, name: str) -> str:

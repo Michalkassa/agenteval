@@ -1055,7 +1055,16 @@ judge:
 
 **Every verdict is kept with its judge.** A verdict records the judge model and a hash of its prompt. Verdicts are cached by that pair, so evaluating a stored run again asks nothing and gives the same verdicts, while any change to the model or the prompt asks again. The replies are kept in `judge-cache.jsonl` in the results folder, one line each, read back after a restart. A call that failed is not cached, and the cache never holds the prompt or the key, so changing the key asks nothing new. A line that can't be read is asked for again. Human agreement (8) is kept per judge in the same way: change the model or a word of the prompt, and the metric is unconfirmed until reviewers check the new verdicts.
 
-**Comparing two result sets.** `agenteval compare <a> <b> --judge <word>` puts a compare judge on every test and repeat found in both result sets, paired by seed and asked both ways round. It reports wins, ties and losses, and a win rate (ties count half) with its interval, so two agent settings can be ranked by which answers a judge prefers, not only by pass rate.
+**Comparing two result sets.** `agenteval compare <a> <b> --judge <word>` puts a compare judge on every test and repeat found in both result sets, paired by seed and asked both ways round. It reports wins, ties and losses, and a win rate (ties count half) with its interval, so two agent settings can be ranked by which answers a judge prefers, not only by pass rate. The word is any judge word written with `compare`; the answer it names there, such as `$other`, is replaced by the second set's answer to the same test and repeat. A pair with an answer missing, or that the judge could not decide, is counted as an error and left out of the rate:
+
+```
+## Which answers does better_explained prefer?
+
+| Test | First wins | Ties | Second wins | Errors | Win rate of the first (95% CI) |
+| --- | --- | --- | --- | --- | --- |
+| **every test** | 3 | 1 | 0 | 0 | 88% (40%–99%) |
+| basic/leak | 3 | 1 | 0 | 0 | 88% (40%–99%) |
+```
 
 ---
 
