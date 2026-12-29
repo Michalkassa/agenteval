@@ -100,7 +100,7 @@ def test_a_user_that_never_stops_is_stopped(monkeypatch: Any) -> None:
 def test_every_planned_run_has_its_own_id() -> None:
     assert run_id(PlannedRun(TEST, {}, 2, 0)) == "basic/leakage/spots-leak#2"
     assert run_id(PlannedRun(TEST, {"agent.config.model": "q8"}, 0, 0, control="agents/base")) == (
-        "basic/leakage/spots-leak#0[agent.config.model=q8]@control"
+        "basic/leakage/spots-leak#0[agent.config.model=q8]@control:agents/base"
     )
 
 

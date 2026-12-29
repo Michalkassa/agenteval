@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -72,6 +73,22 @@ def test_a_saved_run_reads_back_exactly(store: ResultsStore) -> None:
     store.save_run(run)
     [again] = store.load_runs()
     assert again == run
+
+
+def test_a_control_run_reads_back_with_its_control(store: ResultsStore) -> None:
+    store.save_run(replace(make_run(), is_control=True, control="agents/broken"))
+    [again] = store.load_runs()
+    assert (again.is_control, again.control) == (True, "agents/broken")
+
+
+def test_a_run_saved_before_controls_were_named_has_none(store: ResultsStore) -> None:
+    store.save_run(make_run())
+    path = store.root / "runs.jsonl"
+    line = json.loads(path.read_text())
+    line.pop("control", None)
+    path.write_text(json.dumps(line) + "\n")
+    [again] = store.load_runs()
+    assert again.control is None
 
 
 def test_a_reloaded_run_can_be_evaluated_again(store: ResultsStore) -> None:
