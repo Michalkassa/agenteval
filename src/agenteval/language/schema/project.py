@@ -48,5 +48,8 @@ class ProjectFile(Strict):
     canary: str | None = None
     """A random marker planted in the tests and results. A run whose trace or files hold
     it read them, and is marked contaminated (design 9.6). `agenteval init` writes one."""
+    require_container: bool = False
+    """Refuse every run whose agent does not run in a container, where it could read its
+    tests (design 9.6)."""
     judge: JudgeSettings | None = None
     """The judge model and where to reach it (design 6.16)."""

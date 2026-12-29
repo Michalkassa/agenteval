@@ -25,7 +25,7 @@ from agenteval.language.loader import LoadedFile, Reference, load_file, load_rea
 from agenteval.language.project import project_file
 from agenteval.language.schema import WorkflowFile
 from agenteval.language.schema.agent import AgentFile
-from agenteval.language.schema.project import JudgeSettings
+from agenteval.language.schema.project import PROJECT_FILE, JudgeSettings
 from agenteval.language.schema.user import UserFile
 from agenteval.metrics.coverage import controls
 from agenteval.metrics.require import check_require, names_metric
@@ -33,7 +33,7 @@ from agenteval.planning.planner import Plan, PlanError, PlannedRun, build_plan
 from agenteval.plugins.registry import PluginError
 from agenteval.reporting.html import build as build_html
 from agenteval.reporting.markdown import build as build_report
-from agenteval.running.canary import contaminate, find_canary
+from agenteval.running.canary import contaminate, find_canary, void_scores
 from agenteval.running.fingerprint import changed, fingerprint
 from agenteval.running.runner import run_id, run_one
 from agenteval.running.setup import RunSetupError, agent_for, build_parts, user_for
@@ -41,6 +41,7 @@ from agenteval.traces.store import ResultsStore
 
 Echo = Callable[[str], None]
 SHOWN = {True: "pass ", False: "fail ", None: "error"}
+NOT_ISOLATED = f"not isolated: the adapter never used the container that {PROJECT_FILE} requires"
 
 
 @dataclass
@@ -147,6 +148,7 @@ def run_workflow(path: Path, options: RunOptions, echo: Echo = print) -> int:
                 lock,
                 options.concurrency > 1,
                 settings.judge,
+                settings.require_container,
             )
 
         if options.concurrency > 1 and len(runs) > 1:
@@ -160,6 +162,7 @@ def run_workflow(path: Path, options: RunOptions, echo: Echo = print) -> int:
             return 1
         if prefix:
             outcomes = []  # the totals are of the full run
+    _say_isolation(store, echo)
     counts = [outcomes.count(o) for o in (True, False, None)]
     echo(
         f"{len(outcomes)} run{'' if len(outcomes) == 1 else 's'}: {counts[0]} passed, {counts[1]} failed, {counts[2]} errors."
@@ -174,6 +177,18 @@ def run_workflow(path: Path, options: RunOptions, echo: Echo = print) -> int:
     echo(f"Report: {report}")
     echo(f"HTML: {build_html(store.root, report)}")
     return 0 if passed else 1
+
+
+def _say_isolation(store: ResultsStore, echo: Echo) -> None:
+    """One line when any agent could have read its tests, so that no score hides it."""
+    runs = store.load_runs()
+    exposed = sum(run.record.isolated is False for run in runs)
+    if exposed:
+        echo(
+            f"note  {exposed} of {len(runs)} run{'' if len(runs) == 1 else 's'} "
+            f"{'was' if exposed == 1 else 'were'} not isolated: "
+            "without a container, the agent could have read its tests"
+        )
 
 
 def _say_require(
@@ -237,10 +252,16 @@ def _one(
     lock: threading.RLock,
     overlapping: bool = False,
     judge: JudgeSettings | None = None,
+    require_container: bool = False,
 ) -> bool | None:
     name = prefix + run_id(planned)
     try:
         agent = _file(loaded, "agent", agent_for(planned, loaded.workflow), project, AgentFile)
+        if require_container and agent.container is None:
+            raise RunSetupError(
+                f"agent {agent.agent} has no container, "
+                f"and {PROJECT_FILE} has require_container: true"
+            )
         user_ref = user_for(planned, loaded.workflow)
         user = _file(loaded, "user", user_ref, project, UserFile) if user_ref else None
         parts = build_parts(planned, agent, user, project, judge, agent_root, store.root.parent)
@@ -263,6 +284,7 @@ def _one(
                 else ""
             )
         )
+    run.record.isolated = isinstance(parts.env, ContainerEnvironment) and not parts.env.bypassed
     if isinstance(parts.env, ContainerEnvironment) and parts.env.bypassed:
         echo(
             f"warning  {name}  the agent ran outside its container: "
@@ -276,6 +298,8 @@ def _one(
             store.save_run(run)
         echo(f"{SHOWN[None]}  {name}  {reason}")
         return None
+    if require_container and not run.record.isolated:
+        void_scores(run, NOT_ISOLATED)
     with lock:
         store.save_run(run)
     passed = evaluator.run_passed(run.scores, run.test.checks)

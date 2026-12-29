@@ -33,7 +33,9 @@ def test_a_fresh_eval_folder_runs_end_to_end(eval_folder: Path) -> None:
     code, lines = run("workflows/quick.yaml")
     assert code == 0, lines
     assert lines[0] == "pass   smoke/answers#0  1/1 checks"
-    assert lines[1] == "1 run: 1 passed, 0 failed, 0 errors."
+    note = "without a container, the agent could have read its tests"
+    assert lines[1] == f"note  1 of 1 run was not isolated: {note}"
+    assert lines[2] == "1 run: 1 passed, 0 failed, 0 errors."
     [results] = [p for p in (eval_folder / "results").iterdir() if p.is_dir()]
     [saved] = ResultsStore(results).load_runs()
     assert [s.text for s in saved.trace[:2]] == [

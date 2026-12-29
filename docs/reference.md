@@ -165,6 +165,7 @@ my-agent/                        the agent's own repository, unchanged
   project: meta-statistician
   agent_root: ..                 # the agent's repository, from eval/; the default
   results: results               # where results go, from eval/; the default
+  require_container: true        # refuse runs where the agent could read its tests (9.6); default false
   ```
 
 - **The adapter imports the agent directly.** Before loading any `entry:`, agenteval puts the project folder and `agent_root` on the Python path. So `entry: python:adapter:AmsAdapter` finds `eval/adapter.py`, and `adapter.py` can `import runner` from the agent's root, with no packaging on either side.
@@ -1246,6 +1247,8 @@ container:
 Each run gets a fresh container, removed afterwards. It sees the agent's code, read-only, and the run's folder, both at the paths they have on this machine. `eval/`, the results and `.git` look empty: the tests could be read from any of them. Only the run's folder keeps what is written; `/tmp` and `/dev/shm` go with the container. A model server on this machine is at `host.docker.internal`.
 
 The adapter must start the agent with `env.command([...])`, which gives the same command back when there is no container, so one adapter does for both. An adapter that imports the agent runs it inside agenteval, where nothing is hidden; then `run` prints a warning. `agent_root` must not be the eval folder itself. Code judges and the adapter still run on this machine.
+
+**Knowing whether a run was isolated.** Without a container, an agent that runs code can read its tests. The run record therefore has `isolated`, true only when the adapter used the agent's container, and the report shows it. `run` says how many were not: `note  2 of 3 runs were not isolated: without a container, the agent could have read its tests`. To refuse such runs, put `require_container: true` in `agenteval.yaml`. An agent without `container:` is then not started, and one whose adapter never used its container gets an error for every score. agenteval can't see an adapter that uses the container for one thing and runs the agent outside it for another.
 
 A link that the agent leaves in its folder, pointing out of it, is never followed.
 
