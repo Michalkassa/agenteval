@@ -5,8 +5,11 @@ replies:
     when:
       type: approval_request
     reply: approve
-  otherwise:
-    when:
-      actor: agent
-    reply: Use your best judgement.
+  # Anything else ends the conversation. To answer a question the agent asks:
+  # which-column:
+  #   when:
+  #     type: message
+  #     text:
+  #       contains: which column
+  #   reply: The label is in `attack`.
 max_turns: 10

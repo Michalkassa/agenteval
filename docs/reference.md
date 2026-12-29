@@ -429,7 +429,7 @@ What each subject gives, exactly:
 - `files` → a path is that file's text (bytes if it isn't UTF-8 text). A path never written is missing. A glob (`*`, `?`, `[`; `*` crosses folders) gives every matching file as path → text, and an empty map when nothing matches, so `count` can say none were written. A matcher or transform straight under `files` looks at every file at once.
 - `trace` gives every event with every field (`from`, not `from_`), so `where:` can look at any field of any event.
 - `tools` gives each tool call with the result the agent got back: `name`, `actor`, `args`, `result` and `text`. A call is paired with the next `tool_result` for the same tool. A call with no result has `result` and `text` empty.
-- `usage`: `steps` counts every event that isn't the user's, `turns` counts the agent's messages, and `tokens` and `seconds` add up the steps. `cost` is missing until runs record prices.
+- `usage`: `steps` counts every event that isn't the user's, `turns` counts the agent's messages, and `tokens` and `seconds` add up the steps. A step that doesn't give its `seconds` is timed by `BaseAdapter`. `cost` is missing until runs record prices.
 - `agent` → a role gives the same subjects for that role's share: its own events, messages and usage, and its last message as `output`. Files, state and input are shared with the whole run. A role that took no part has an empty share, so `messages: count: at_least: 1` fails rather than errors.
 - `input` gives `message`, `files` (their paths) and `context`.
 
@@ -1793,6 +1793,7 @@ class Adapter(BaseAdapter):
 | Keeps a log | Turn each entry into a step; `steps_from_openai_messages` reads chat-style logs | `examples/meta-statistician` |
 | Has Python functions as tools | Wrap them with `wrap_tool`, so that every call is recorded | section 5.1 |
 
+- **One question gets one answer.** The scripted user `init` writes approves requests and answers nothing else. If your agent asks questions back, add replies for them: a reply to `actor: agent` answers every message, until `max_turns`, and `output` is then the agent's last answer, not its first.
 - **Report tools, or checks can't see them.** The agent file's `tools:` maps the name your tests use to the agent's own (`read_file: fs_read`).
 - **Ask for approval** by yielding `Step("approval_request", "agent", text=...)` and returning. The user's answer arrives as the next message, `approve` or `refuse`.
 - **Expose state** with a `snapshot()` method that returns a map. Checks read it as `state`.
