@@ -68,7 +68,7 @@ Two deliberate simplifications keep every test readable on its own:
 - **Every test is written in full.** There is no way to copy one test into another; shared parts go on the group or into a defined word.
 - **Libraries are local.** `use:` loads `std` or files in the project, never anything from the network.
 
-Full design: [docs/design.md](docs/design.md)
+Start here: [user guide](docs/guide.md). Complete projects: [examples](examples). Full design: [docs/design.md](docs/design.md)
 
 ## Editor support
 
@@ -119,11 +119,12 @@ src/agenteval/
   evaluation/    check-tree evaluator: subjects, transforms, matchers, combinators, events
   judges/        LLM judge service and code judges
   review/        sampling, review page, human verdicts
-  metrics/       statistics, aggregation, require rules, coverage
+  metrics/       statistics, aggregation, require rules, baselines, win rate, coverage
   reporting/     Markdown/HTML reports, compare, replay, docs
   std/           std library: judges for the ten dimensions
   templates/     starter files for `agenteval new`
 schema/          generated JSON Schema (`agenteval schema`); a test checks it is up to date
+examples/        a coding agent, a chat assistant and a data-science team, each runnable
 tests/unit/      pytest suite for the framework itself
 ```
 

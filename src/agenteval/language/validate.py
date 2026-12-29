@@ -23,6 +23,7 @@ from agenteval.language.expander import definition_problems, flatten_group
 from agenteval.language.grammar import CODE_JUDGE, FILE_KINDS
 from agenteval.language.libraries import Vocabulary, Word, resolve_use
 from agenteval.language.loader import (
+    STD_PATH,
     LoadedFile,
     Reference,
     _shown,
@@ -33,6 +34,7 @@ from agenteval.language.loader import (
 from agenteval.language.project import add_to_python_path, project_file
 from agenteval.language.schema import DefineFile, GroupSpec, ProjectFile, WorkflowFile
 from agenteval.language.schema.project import PROJECT_FILE, JudgeSettings
+from agenteval.language.schema.user import UserFile
 from agenteval.plugins import registry
 
 __all__ = [
@@ -106,6 +108,8 @@ def validate_project(
             for name, definition in file.model.define.items():
                 word = Word(name, definition, file.path, file.locate(("define", name)))
                 problems += definition_problems(word)
+            if file.path.resolve() == STD_PATH.resolve():
+                continue  # its runs test std itself, not this project
             examples = run_examples(file, project, judges, loaded)
             problems += examples.problems
             skipped += examples.skipped
@@ -126,6 +130,7 @@ def validate_project(
             problems += check_judge_files(test, project)
             problems += check_code_judges(test)
 
+    problems += check_user_models(loaded, project, judges.settings)
     return Validation(list(dict.fromkeys(problems)), len(loaded), skipped)
 
 
@@ -232,6 +237,43 @@ def check_judge_models(
                     "so the agent would mark its own work.",
                     hint="Use a different model under judge → model in agenteval.yaml, "
                     "or on the check.",
+                )
+            )
+    return problems
+
+
+def check_user_models(
+    loaded: dict[Path, LoadedFile], project: Path, settings: JudgeSettings | None
+) -> list[Problem]:
+    """A problem for every workflow whose llm user is played by the agent's own model: it
+    would be talking to itself (design 6.14)."""
+    problems: list[Problem] = []
+    for file in loaded.values():
+        model = file.model
+        if not isinstance(model, WorkflowFile):
+            continue
+        agent, user = (
+            loaded.get(path) if path is not None else None
+            for path in (
+                _target(model.agent, "agent", file, project),
+                _target(model.user, "user", file, project),
+            )
+        )
+        if agent is None or user is None or not isinstance(user.model, UserFile):
+            continue
+        if user.model.type != "llm":
+            continue
+        plays = user.model.model or (settings.model if settings else None)
+        varied = _varied_models({file.path: file}, project).values()
+        runs_with = [pair for pairs in varied for pair in pairs] or _agent_models([agent], project)
+        own = dict(reversed(runs_with))
+        if plays in own:
+            problems.append(
+                Problem(
+                    location=file.locate(("user",)),
+                    message=f"the user model {plays!r} is the agent's own ({own[plays]}), "
+                    "so the agent would be talking to itself.",
+                    hint="Set a different `model` in the user file.",
                 )
             )
     return problems

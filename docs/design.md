@@ -821,7 +821,7 @@ limits:
 | `persona` | For `llm` users |
 | `max_turns` | Ends long conversations |
 
-An `llm` user must have a `persona`; a `scripted` user has `replies` and no `persona`.
+An `llm` user must have a `persona`; a `scripted` user has `replies` and no `persona`. The model that plays an `llm` user is the user file's `model`, or else the judge's, on the judge's server (6.16), and never the agent's own: `agenteval validate` refuses that. It opens with the test's input message, or its own when the test has none. After that it sees the persona and the messages so far, never the checks or the agent's tool calls, and answers with its next message, or says it is done, which ends the run, as `max_turns` does. A model that can't be asked, or gives no usable reply, is an `error` event in the run.
 
 A scripted user opens with the test's input message. After each turn of the agent, it sends the first reply whose `when` matches the agent's latest event. When no reply matches, or the user has spoken `max_turns` times, the run ends. Answering an `approval_request` with `approve` or `refuse` also records an `approval_granted` or `approval_refused` event.
 
@@ -845,7 +845,7 @@ A scripted user opens with the test's input message. After each turn of the agen
 | Subject | Is |
 | --- | --- |
 | `metrics` → a check's name → a statistic | One check across all runs |
-| `metrics` → a dimension → a statistic | All checks in a dimension |
+| `metrics` → a dimension → `score` | The mean pass rate of the dimension's checks, by weight |
 | `metrics` → `critical` or `all` | All critical checks; every check (`all` is a list, use `each`) |
 | `metrics` → `dev` or `held_out` | Split totals |
 | `metrics` → `controls` → `caught` | Share of control agents caught |
@@ -853,7 +853,30 @@ A scripted user opens with the test's input message. After each turn of the agen
 
 Statistics: `pass_rate`, `pass_at_1`, `pass_at_k`, `pass_all_k` (pass^k), `mean`, `ci_lower`, `ci_upper`, `human_agreement`.
 
-Metric rules can also use `no_drop_vs: baseline/main` (no drop beyond `tolerance`, a number or `noise`) and `gap_to` (compare with another metric).
+A rule is written like a check, with the same combinators and matchers, but looks at `metrics` or at `usage` (`tokens`, `steps`, `seconds`, `turns`: the mean per run). It must hold in every setting. After the runs, `agenteval run` prints a line per rule:
+
+```
+pass   require critical-always-pass  metrics: …
+skip   require no-overfitting  needs held-out tests: add --held-out
+```
+
+With `require`, the rules decide the exit code: 0 when all pass, even if a run failed, and 1 when one fails or cannot be decided. A rule about `held_out` is skipped when held-out tests were left out. The exit code is also 1 when a planned run, or every run of a control agent, could not be set up, since no metric would show it. Without `require`, or when every rule was skipped, it is 0 when every run passed and every control was caught.
+
+**In CI.** `agenteval ci` writes `.github/workflows/agenteval-<name>.yml` in the agent's repository for each workflow whose `when` starts it: `schedule` becomes a cron trigger, `manual` a button, and `changes` a push that touches those paths. The job installs agenteval from the eval folder's copy, runs the workflow, so a failed `require` rule fails the job, and keeps the results folder either way. It can only read the repository. The judge's key comes from the repository secret named like `api_key_env`. A file the command did not write is never replaced. A judge or agent model must be reachable from the runner; the job starts none.
+
+Metric rules can also use `gap_to` (compare with another metric) and `no_drop_vs` (compare with a baseline):
+
+```yaml
+require:
+  no-regression:
+    metrics:
+      all:
+        pass_rate:
+          no_drop_vs: baseline/main
+          tolerance: noise
+```
+
+A baseline holds the metrics of a good run. `agenteval baseline <results> main` writes it to `baseline/main.json` in the project folder: a small file of numbers, committed with the tests, so CI needs no old results. `tolerance` is how far the metric may fall: a number (default 0), or `noise` for a `pass_rate`, which allows a drop that chance could explain: at most √((p₁ − l₁)² + (u₂ − p₂)²), with p₁ and l₁ the baseline's rate and its interval's lower end, and p₂ and u₂ this run's rate and upper end. Settings are matched by name, unless each has only one. No baseline, or no such metric in it, is an error, never a pass.
 
 ### 6.16 Judges: checks an LLM decides
 
@@ -1034,7 +1057,16 @@ judge:
 
 **Every verdict is kept with its judge.** A verdict records the judge model and a hash of its prompt. Verdicts are cached by that pair, so evaluating a stored run again asks nothing and gives the same verdicts, while any change to the model or the prompt asks again. The replies are kept in `judge-cache.jsonl` in the results folder, one line each, read back after a restart. A call that failed is not cached, and the cache never holds the prompt or the key, so changing the key asks nothing new. A line that can't be read is asked for again. Human agreement (8) is kept per judge in the same way: change the model or a word of the prompt, and the metric is unconfirmed until reviewers check the new verdicts.
 
-**Comparing two result sets.** `agenteval compare <a> <b> --judge <word>` puts a compare judge on every test and repeat found in both result sets, paired by seed and asked both ways round. It reports wins, ties and losses, and a win rate (ties count half) with its interval, so two agent settings can be ranked by which answers a judge prefers, not only by pass rate.
+**Comparing two result sets.** `agenteval compare <a> <b> --judge <word>` puts a compare judge on every test and repeat found in both result sets, paired by seed and asked both ways round. It reports wins, ties and losses, and a win rate (ties count half) with its interval, so two agent settings can be ranked by which answers a judge prefers, not only by pass rate. The word is any judge word written with `compare`; the answer it names there, such as `$other`, is replaced by the second set's answer to the same test and repeat. A pair with an answer missing, or that the judge could not decide, is counted as an error and left out of the rate:
+
+```
+## Which answers does better_explained prefer?
+
+| Test | First wins | Ties | Second wins | Errors | Win rate of the first (95% CI) |
+| --- | --- | --- | --- | --- | --- |
+| **every test** | 3 | 1 | 0 | 0 | 88% (40%–99%) |
+| basic/leak | 3 | 1 | 0 | 0 | 88% (40%–99%) |
+```
 
 ---
 
@@ -1223,9 +1255,24 @@ How they are computed: pass@k = 1 − C(n−c, k) / C(n, k) and pass^k = C(c, k)
 
 **The plan.** A workflow makes one run per test, per `vary` combination, per repeat; `vary` is multiplied out in the order written, and `--vary agent.config.model=q4` pins one setting (or adds one the workflow does not vary). Each control agent then runs every chosen test once, with the agent's own settings. Held-out tests are left out unless `--held-out` is given. `--tests` picks tests by whole names in their id: `spots-leak`, `leakage/spots-leak`, or the group `leakage`; a name that picks nothing is an error with the closest name. `--tags` keeps tests with any of the tags. Smoke tests run in every setting, `smoke` → `repeats` times each, before the rest, and may not be held out. The expected review load is each run's `sample` share (from the test, then the workflow, then 0.1), added up and rounded up; runs listed in `always`, such as failed ones, come on top.
 
-**What the report has so far.** `agenteval run` writes `report.md` into its results folder, and `agenteval report <results folder>` writes it again. It holds a summary per setting and split, then for each setting the checks (pass rate with its interval, errors, pass@k and pass^k) and the dimensions, each with its human agreement, marked `(unconfirmed)` until it is confirmed (8). Next come warnings (contaminated runs, files changed outside a run's folder), the five worst runs with every check's explanation and a link to the trace, and the run record. The other sections listed below follow as their data exists (#155).
+**The report.** `agenteval run` writes `report.md` into its results folder, and `agenteval report <results folder>` writes it again, for example after a review. `--baseline <results folder>` compares with an earlier run. A section is there only when its data is:
 
-**The report contains:** a summary per setting; results by dimension and group; dev and held-out side by side; comparison with a baseline run; cost and speed; judge–human agreement (unconfirmed metrics marked); coverage; control results; the held-out log; the run record; and failure examples, the worst runs with each check's explanation and a link to the trace (`agenteval replay`).
+| Section | Holds |
+| --- | --- |
+| Compared with … | With `--baseline`: each check before and after, as `agenteval compare` gives it |
+| Summary | Per setting: `all`, `critical`, `dev` and `held_out` side by side |
+| Groups | Per setting and group, when there is more than one group |
+| Checks | Per setting: each check's pass rate with its interval, errors, pass@k and pass^k, then each dimension, all with their human agreement, marked `(unconfirmed)` until confirmed (8) |
+| Coverage | How often each check failed, and which never did (9.4) |
+| Controls | Which control agents were caught, and by which checks (9.2) |
+| Cost and speed | Tokens, steps and seconds per run. Not money: runs record no prices |
+| Warnings | Contaminated runs, files changed outside a run's folder |
+| Failure examples | The five worst runs, with every check's explanation and a link to the trace |
+| Run record | Versions, commit and model (9.5) |
+| Human review, Reviewer agreement | How far review has got (8) |
+| Held-out log | Who ran held-out tests or opened their runs, and when (9.1) |
+
+Control and smoke runs appear only in their own sections and in the warnings.
 
 ---
 
@@ -1237,7 +1284,7 @@ A small but complete tester: four kinds of problem (data leakage, multiple testi
 
 ```yaml
 agent: meta-statistician
-entry: python:adapter:AmsAdapter
+entry: python:adapter:Adapter
 tools:
   read_file: fs_read
   run_python: python_exec
@@ -1446,6 +1493,11 @@ require:
       critical:
         pass_rate:
           equals: 1.0
+  leaks-handled:
+    metrics:
+      leak-handled:
+        pass_rate:
+          at_least: 0.9
   controls-caught:
     metrics:
       controls:
@@ -1473,13 +1525,15 @@ require:
 | `agenteval plan <workflow>` | Shows runs and review load without running; takes the same options as `run` |
 | `agenteval run <workflow>` | Runs it; `--concurrency 4` runs four at once (default 1); `--tests`, `--tags`, `--vary agent.config.model=q8` narrow it; `--held-out` includes held-out tests |
 | `agenteval review <results>` | Review page: one run, each check in plain words |
-| `agenteval report <results>` | Builds the report |
+| `agenteval report <results>` | Builds the report; `--baseline <results>` compares it with an earlier run, and `--judge <word>` beside it adds a compare judge's win rate, the earlier run first (6.16) |
+| `agenteval baseline <results> [name]` | Keeps a run's metrics as `baseline/<name>.json` (default `main`) for `no_drop_vs` rules (6.15) |
 | `agenteval compare <a> <b>` | Paired comparison of two result sets, with significance: each check's pass rate before and after, over the runs of the same test, repeat and setting (the setting is ignored when each set has only one), and `better`, `worse` or `no clear difference` at p < 0.05. An error counts as not passed; control and smoke runs are left out; `--judge <word>` adds a compare judge's win rate (6.16) |
+| `agenteval ci` | Writes a GitHub Actions file for each workflow with a `when` (6.15) |
 | `agenteval replay <results> <run>` | Steps through one run's trace, event by event, then its checks: Enter for the next event, `q` to stop, `--all` for everything at once. A trace file, as the report links to, works in place of both; without a run it lists them. Opening a held-out run is written to the held-out log |
 
 Every command finds the project folder the same way: `--project`, or the nearest `agenteval.yaml` from the folder it runs in upward (or in `eval/` below it), or, when run as `python eval/agenteval`, the folder holding that copy (4.3). Results go to the project's `results` folder.
 
-`agenteval run` prints one line per run (`pass   smoke/answers#0  1/1 checks`, or `fail …: names-the-leak` naming the checks that did not pass), then the totals and the results folder. With `--concurrency N`, up to N runs go at once, each with its own folder, adapter and seed. Lines print as runs finish, and saving is one run at a time. The default is 1, because an adapter that imports the agent into agenteval's own process may not be safe to run twice at once. While runs overlap, the warning about files changed outside a run's folder can't tell which run changed them, and says so. Smoke runs go first, with ids starting `smoke/`; if one does not pass, nothing else runs. Until `require` exists, the exit code is 0 when every run passed and 1 otherwise.
+`agenteval run` prints one line per run (`pass   smoke/answers#0  1/1 checks`, or `fail …: names-the-leak` naming the checks that did not pass), then the totals and the results folder. With `--concurrency N`, up to N runs go at once, each with its own folder, adapter and seed. Lines print as runs finish, and saving is one run at a time. The default is 1, because an adapter that imports the agent into agenteval's own process may not be safe to run twice at once. While runs overlap, the warning about files changed outside a run's folder can't tell which run changed them, and says so. Smoke runs go first, with ids starting `smoke/`; if one does not pass, nothing else runs. They count in no total, metric, review or comparison: the full run starts only when they all pass, so they would push the pass rates up. 6.15 says what decides the exit code.
 
 `agenteval plan` checks every file the workflow reaches and shows the problems instead if there are any. Otherwise it prints the totals (runs per test, setting and repeat, control runs, smoke runs, held-out tests left out, expected review load) and a table of runs per test, per setting and per control agent. `--vary` values are read as YAML, so `0.7` is a number and `q8` is text.
 

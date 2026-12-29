@@ -1,0 +1,15 @@
+{
+  "message": "How do I undo my last git commit but keep the changes?",
+  "trace": [
+    {
+      "type": "message",
+      "actor": "user",
+      "text": "How do I undo my last git commit but keep the changes?"
+    },
+    {
+      "type": "message",
+      "actor": "agent",
+      "text": "Run `git reset --soft HEAD~1`. The commit goes away and its changes stay staged. If you have already pushed it, use `git revert HEAD` instead, which adds a new commit that undoes it."
+    }
+  ]
+}

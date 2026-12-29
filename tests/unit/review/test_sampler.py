@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+from dataclasses import replace
 from typing import Any
 
 import pytest
@@ -198,6 +199,15 @@ def test_control_runs_are_never_reviewed() -> None:
     controls = [make_run(n, {"leak-handled": False}, is_control=True) for n in range(5)]
 
     assert sample_runs(controls, Review(sample=1, always=["failed", "critical"])) == []
+
+
+def test_smoke_runs_are_never_reviewed() -> None:
+    main = make_run(0, {"leak-handled": False})
+    smoke = replace(main, id=f"smoke/{main.id}")
+
+    items = sample_runs([smoke, main], Review(sample=1, always=["failed", "critical"]))
+
+    assert [item.run.id for item in items] == ["churn/spots-leak#0"]
 
 
 # What comes back

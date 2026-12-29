@@ -1,0 +1,2 @@
+agent: chat-assistant
+entry: python:adapter:Adapter

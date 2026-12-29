@@ -17,8 +17,9 @@ class StatsError(ValueError):
     """Numbers that a measure cannot be computed from, and why."""
 
 
-def wilson_interval(passes: int, n: int, z: float = 1.96) -> tuple[float, float]:
-    """The Wilson score interval for a pass rate: sound even for 0 or n passes and small n."""
+def wilson_interval(passes: float, n: int, z: float = 1.96) -> tuple[float, float]:
+    """The Wilson score interval for a pass rate: sound even for 0 or n passes and small n.
+    `passes` may hold halves, for ties."""
     if n <= 0:
         raise StatsError("a pass rate needs at least one run")
     if not 0 <= passes <= n:

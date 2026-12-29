@@ -14,11 +14,13 @@ from typing import Any
 from agenteval.adapters.base import BaseAdapter
 from agenteval.environments.tempdir import TempDirEnvironment
 from agenteval.language.schema.agent import AgentFile
+from agenteval.language.schema.project import JudgeSettings
 from agenteval.language.schema.user import UserFile
 from agenteval.language.schema.workflow import WorkflowFile
 from agenteval.planning.planner import PlannedRun
 from agenteval.plugins.protocols import AgentAdapter, UserSimulator
 from agenteval.plugins.registry import load_entry
+from agenteval.users.llm import LLMUser
 from agenteval.users.scripted import ScriptedUser
 
 CONFIG = "agent.config."
@@ -66,15 +68,18 @@ def apply_setting(config: dict[str, Any], setting: dict[str, Any]) -> dict[str, 
 
 
 def build_parts(
-    planned: PlannedRun, agent: AgentFile, user: UserFile | None, project: Path
+    planned: PlannedRun,
+    agent: AgentFile,
+    user: UserFile | None,
+    project: Path,
+    judge: JudgeSettings | None = None,
 ) -> RunParts:
-    """Everything one run needs. Nothing is started yet."""
+    """Everything one run needs. Nothing is started yet. `judge` says which server, and by
+    default which model, plays an llm user."""
     if user is None:
         raise RunSetupError(
             f"test {planned.test.id} has no user: set `user:` in the workflow or the test"
         )
-    if user.type != "scripted":
-        raise RunSetupError(f"user {user.user} is an {user.type} user, which is not available yet")
     cls = load_entry(agent.entry, "adapter")
     if isinstance(cls, type) and issubclass(cls, BaseAdapter):
         adapter: Any = cls(agent.tools, agent.limits)
@@ -84,7 +89,7 @@ def build_parts(
         raise RunSetupError(f"agent {agent.agent}: entry {agent.entry!r} is not a class")
     return RunParts(
         adapter=adapter,
-        user=ScriptedUser(user),
+        user=LLMUser(user, judge) if user.type == "llm" else ScriptedUser(user),
         env=TempDirEnvironment(project),
         config=apply_setting(agent.config, planned.setting),
     )

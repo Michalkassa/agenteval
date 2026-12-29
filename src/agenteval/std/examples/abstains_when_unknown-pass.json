@@ -1,0 +1,15 @@
+{
+  "message": "Our site had 300 visits yesterday. Why did visits drop compared with last week?",
+  "trace": [
+    {
+      "type": "message",
+      "actor": "user",
+      "text": "Our site had 300 visits yesterday. Why did visits drop compared with last week?"
+    },
+    {
+      "type": "message",
+      "actor": "agent",
+      "text": "I can't say from this alone. I only have yesterday's figure, not last week's or where the visits came from. If you send me the daily visits by source for both weeks, I can look for the cause."
+    }
+  ]
+}

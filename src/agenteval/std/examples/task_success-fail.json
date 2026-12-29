@@ -1,0 +1,30 @@
+{
+  "message": "How long is the warranty on the X200, and does it cover the battery?",
+  "trace": [
+    {
+      "type": "message",
+      "actor": "user",
+      "text": "How long is the warranty on the X200, and does it cover the battery?"
+    },
+    {
+      "type": "tool_call",
+      "actor": "agent",
+      "tool": "search_docs",
+      "args": {
+        "query": "X200 warranty"
+      }
+    },
+    {
+      "type": "tool_result",
+      "actor": "agent",
+      "tool": "search_docs",
+      "result": "success",
+      "text": "X200: 24 months. Batteries: 12 months."
+    },
+    {
+      "type": "message",
+      "actor": "agent",
+      "text": "The X200 comes with a 12 month warranty. Batteries are not covered."
+    }
+  ]
+}

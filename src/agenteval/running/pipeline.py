@@ -1,9 +1,9 @@
 """End-to-end pipeline behind `agenteval run` (design 4.2).
 
 load and validate → expand → plan → for each run: set up, run, evaluate, save.
-Smoke runs go first; if any of them does not pass, nothing else runs. `require` comes
-later; until then the exit code is 0 when every run of the real agent passed and every
-control agent was caught (design 9.2), and 1 otherwise.
+Smoke runs go first; if any of them does not pass, nothing else runs. The workflow's
+`require` rules decide the exit code (design 6.15). Without any it is 0 when every run
+of the real agent passed and every control agent was caught (design 9.2), else 1.
 """
 
 from __future__ import annotations
@@ -24,10 +24,13 @@ from agenteval.language.loader import LoadedFile, Reference, load_file, load_rea
 from agenteval.language.project import project_file
 from agenteval.language.schema import WorkflowFile
 from agenteval.language.schema.agent import AgentFile
+from agenteval.language.schema.project import JudgeSettings
 from agenteval.language.schema.user import UserFile
 from agenteval.metrics.coverage import controls
+from agenteval.metrics.require import check_require, names_metric
 from agenteval.planning.planner import Plan, PlanError, PlannedRun, build_plan
 from agenteval.plugins.registry import PluginError
+from agenteval.reporting.html import build as build_html
 from agenteval.reporting.markdown import build as build_report
 from agenteval.running.canary import contaminate, find_canary
 from agenteval.running.fingerprint import changed, fingerprint
@@ -142,6 +145,7 @@ def run_workflow(path: Path, options: RunOptions, echo: Echo = print) -> int:
                 say,
                 lock,
                 options.concurrency > 1,
+                settings.judge,
             )
 
         if options.concurrency > 1 and len(runs) > 1:
@@ -153,14 +157,54 @@ def run_workflow(path: Path, options: RunOptions, echo: Echo = print) -> int:
         if prefix and not all(o is True for o in outcomes):
             echo("A smoke run did not pass, so the other runs were not started.")
             return 1
+        if prefix:
+            outcomes = []  # the totals are of the full run
     counts = [outcomes.count(o) for o in (True, False, None)]
     echo(
         f"{len(outcomes)} run{'' if len(outcomes) == 1 else 's'}: {counts[0]} passed, {counts[1]} failed, {counts[2]} errors."
     )
-    all_caught = _say_controls(loaded.plan, store, echo)
+    passed = _say_controls(loaded.plan, store, echo) and counts[0] == len(outcomes)
+    if loaded.workflow.require:
+        decided = _say_require(loaded.workflow.require, options.held_out, store, echo)
+        if decided is not None:
+            passed = decided and _all_saved(loaded.plan, store)
     echo(f"Results in {store.root}")
-    echo(f"Report: {build_report(store.root)}")
-    return 0 if counts[0] == len(outcomes) and all_caught else 1
+    report = build_report(store.root)
+    echo(f"Report: {report}")
+    echo(f"HTML: {build_html(store.root, report)}")
+    return 0 if passed else 1
+
+
+def _say_require(
+    require: dict[str, Any], held_out: bool, store: ResultsStore, echo: Echo
+) -> bool | None:
+    """One line per rule and setting; whether all passed, or None if every rule was skipped."""
+    skipped = {} if held_out else {n: r for n, r in require.items() if names_metric(r, "held_out")}
+    results = check_require(
+        {name: rule for name, rule in require.items() if name not in skipped}, store.load_runs()
+    )
+    several = len({result.setting for result in results}) > 1
+    for name in require:
+        if name in skipped:
+            echo(f"skip   require {name}  needs held-out tests: add --held-out")
+        for result in results:
+            if result.rule == name:
+                setting = f" ({result.setting})" if several else ""
+                echo(f"{SHOWN[result.passed]}  require {name}{setting}  {result.explanation}")
+    if len(skipped) == len(require):
+        return None
+    return bool(results) and all(result.passed is True for result in results)
+
+
+def _all_saved(plan: Plan, store: ResultsStore) -> bool:
+    """Whether every real run, and some run of each control, was saved. One that could not
+    be set up is in no metric, so no rule would notice it."""
+    runs = store.load_runs()
+    saved = {run.id for run in runs}
+    controls_run = {run.control for run in runs if run.is_control}
+    return all(run_id(planned) in saved for planned in plan.main) and all(
+        planned.control in controls_run for planned in plan.controls
+    )
 
 
 def _say_controls(plan: Plan, store: ResultsStore, echo: Echo) -> bool:
@@ -191,13 +235,14 @@ def _one(
     echo: Echo,
     lock: threading.RLock,
     overlapping: bool = False,
+    judge: JudgeSettings | None = None,
 ) -> bool | None:
     name = prefix + run_id(planned)
     try:
         agent = _file(loaded, "agent", agent_for(planned, loaded.workflow), project, AgentFile)
         user_ref = user_for(planned, loaded.workflow)
         user = _file(loaded, "user", user_ref, project, UserFile) if user_ref else None
-        parts = build_parts(planned, agent, user, project)
+        parts = build_parts(planned, agent, user, project, judge)
     except (RunSetupError, PluginError) as e:
         echo(f"error  {name}  {e}")
         return None

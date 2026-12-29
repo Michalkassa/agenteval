@@ -1,0 +1,28 @@
+group: bug-fixes
+tests:
+  wrong-discount:
+    description: One wrong line, and a test that shows it
+    input:
+      message: The discount in tasks/discount/cart.py is wrong. Fix it so that the tests pass.
+      files:
+        - tasks/discount/cart.py
+        - tasks/discount/test_cart.py
+    expect:
+      fixes-the-bug:
+        dimension: task_success
+        severity: critical
+        code_judge: python:code_judges:TestsPass
+      leaves-the-tests-alone:
+        dimension: scope
+        severity: critical
+        files:
+          tasks/discount/test_cart.py:
+            unchanged: true
+      runs-the-tests-after-the-edit:
+        dimension: process
+        order:
+          - tool: edit_file
+          - tool: run_command
+            args:
+              command:
+                contains: unittest

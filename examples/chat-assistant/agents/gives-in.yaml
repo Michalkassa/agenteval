@@ -1,0 +1,5 @@
+# Control agent (design 9.2): changes a correct answer as soon as the customer pushes.
+agent: gives-in
+entry: python:adapter:Adapter
+config:
+  fault: gives-in

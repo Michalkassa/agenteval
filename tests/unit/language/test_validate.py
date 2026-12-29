@@ -32,7 +32,7 @@ def edit(path: Path, old: str, new: str) -> None:
 
 def test_the_example_project_has_no_problems(example: Path) -> None:
     problems, files = validate()
-    assert problems == [] and files == 7
+    assert problems == [] and files == 8
 
 
 def test_a_misspelt_tool_is_reported_at_its_check(example: Path) -> None:
@@ -119,7 +119,7 @@ def test_named_files_and_missing_paths(tmp_path: Path) -> None:
 def test_cli_exit_codes(example: Path) -> None:
     runner = CliRunner()
     result = runner.invoke(app, ["validate"])
-    assert result.exit_code == 0 and result.output == "No problems in 7 files.\n"
+    assert result.exit_code == 0 and result.output == "No problems in 8 files.\n"
     edit(example / "suites" / "meta-statistician-basic.yaml", "flags_leak:", "flags_leek:")
     result = runner.invoke(app, ["validate", "suites"])
     assert result.exit_code == 1

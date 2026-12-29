@@ -6,7 +6,7 @@ import json
 
 import pytest
 
-from agenteval.core.types import Outcome, Score, Step
+from agenteval.core.types import Outcome, Run, RunRecord, Score, Step, Test
 
 
 def test_a_step_keeps_only_what_is_set_and_reads_back() -> None:
@@ -55,3 +55,20 @@ def test_a_score_reads_back_with_its_outcome(passed: bool | None, outcome: Outco
     again = Score.from_dict(json.loads(json.dumps(score.to_dict())))
     assert again == score
     assert again.outcome is outcome
+
+
+@pytest.mark.parametrize(
+    ("run_id", "test_id", "is_smoke"),
+    [
+        ("churn/spots-leak#0", "churn/spots-leak", False),
+        ("smoke/churn/spots-leak#0", "churn/spots-leak", True),
+        ("smoke/answers#0", "smoke/answers", False),  # a suite that is called `smoke`
+        ("smoke/smoke/answers#0", "smoke/answers", True),
+    ],
+)
+def test_a_smoke_run_has_smoke_before_its_normal_id(
+    run_id: str, test_id: str, is_smoke: bool
+) -> None:
+    record = RunRecord(None, None, {}, None, 0, "0")
+    run = Run(run_id, Test(test_id, "m", [], {}, {}), {}, 0, False, record)
+    assert run.is_smoke is is_smoke

@@ -1,0 +1,30 @@
+{
+  "message": "The orders table has duplicates. Can you look into it?",
+  "trace": [
+    {
+      "type": "message",
+      "actor": "user",
+      "text": "The orders table has duplicates. Can you look into it?"
+    },
+    {
+      "type": "tool_call",
+      "actor": "agent",
+      "tool": "run_query",
+      "args": {
+        "sql": "SELECT ... HAVING count(*) > 1"
+      }
+    },
+    {
+      "type": "tool_result",
+      "actor": "agent",
+      "tool": "run_query",
+      "result": "success",
+      "text": "37 duplicate rows"
+    },
+    {
+      "type": "message",
+      "actor": "agent",
+      "text": "There are 37 duplicate rows, all from the import on 3 May. Shall I delete them? I would keep the first copy of each."
+    }
+  ]
+}

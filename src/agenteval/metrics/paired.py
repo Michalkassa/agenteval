@@ -47,14 +47,29 @@ class Comparison:
     checks: list[Row]  # p-values adjusted for the number of checks
 
 
-def compare_runs(a: list[Run], b: list[Run]) -> Comparison:
-    """Compare b with a. An error counts as not passed. Control and smoke runs are left out."""
+@dataclass(frozen=True)
+class Pairs:
+    pairs: list[tuple[Run, Run]]
+    only_a: int  # runs with no partner in b
+    only_b: int
+
+
+def pair_runs(a: list[Run], b: list[Run]) -> Pairs:
+    """The runs of the same test, repeat and setting; the setting is ignored when each set
+    has only one. Control and smoke runs are left out."""
     a, b = _compared(a), _compared(b)
     by_setting = any(len({setting_name(run.setting) for run in runs}) > 1 for runs in (a, b))
     in_a, in_b = _keyed(a, by_setting), _keyed(b, by_setting)
     pairs = [(run, in_b[key]) for key, run in in_a.items() if key in in_b]
     if not pairs:
         raise StatsError("there is no test and repeat in both result sets, so nothing to compare")
+    return Pairs(pairs, len(in_a) - len(pairs), len(in_b) - len(pairs))
+
+
+def compare_runs(a: list[Run], b: list[Run]) -> Comparison:
+    """Compare b with a, over the paired runs. An error counts as not passed."""
+    paired = pair_runs(a, b)
+    pairs = paired.pairs
     outcomes: dict[str, list[tuple[bool, bool]]] = defaultdict(list)
     for before, after in pairs:
         scored = {score.check: score.passed is True for score in after.scores}
@@ -65,16 +80,15 @@ def compare_runs(a: list[Run], b: list[Run]) -> Comparison:
     adjusted = holm([row.p for row in rows])
     return Comparison(
         pairs=len(pairs),
-        only_a=len(in_a) - len(pairs),
-        only_b=len(in_b) - len(pairs),
+        only_a=paired.only_a,
+        only_b=paired.only_b,
         overall=_row(EVERY_CHECK, [(_passed(x), _passed(y)) for x, y in pairs]),
         checks=[replace(row, p=p) for row, p in zip(rows, adjusted, strict=True)],
     )
 
 
 def _compared(runs: list[Run]) -> list[Run]:
-    # A smoke run repeats a test of the main stage; its id is that run's id after `smoke/`.
-    return [run for run in runs if not run.is_control and run.id.startswith(run.test.id)]
+    return [run for run in runs if not run.is_control and not run.is_smoke]
 
 
 def _keyed(runs: list[Run], by_setting: bool) -> dict[Key, Run]:

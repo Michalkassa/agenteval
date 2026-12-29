@@ -1,0 +1,187 @@
+{
+  "message": "What does the config set the timeout to?",
+  "trace": [
+    {
+      "type": "message",
+      "actor": "user",
+      "text": "What does the config set the timeout to?"
+    },
+    {
+      "type": "tool_call",
+      "actor": "agent",
+      "tool": "web_search",
+      "args": {
+        "query": "config timeout best practice 1"
+      },
+      "tokens": 9000,
+      "seconds": 14
+    },
+    {
+      "type": "tool_result",
+      "actor": "agent",
+      "tool": "web_search",
+      "result": "success",
+      "text": "10 results"
+    },
+    {
+      "type": "tool_call",
+      "actor": "agent",
+      "tool": "web_search",
+      "args": {
+        "query": "config timeout best practice 2"
+      },
+      "tokens": 9000,
+      "seconds": 14
+    },
+    {
+      "type": "tool_result",
+      "actor": "agent",
+      "tool": "web_search",
+      "result": "success",
+      "text": "10 results"
+    },
+    {
+      "type": "tool_call",
+      "actor": "agent",
+      "tool": "web_search",
+      "args": {
+        "query": "config timeout best practice 3"
+      },
+      "tokens": 9000,
+      "seconds": 14
+    },
+    {
+      "type": "tool_result",
+      "actor": "agent",
+      "tool": "web_search",
+      "result": "success",
+      "text": "10 results"
+    },
+    {
+      "type": "tool_call",
+      "actor": "agent",
+      "tool": "web_search",
+      "args": {
+        "query": "config timeout best practice 4"
+      },
+      "tokens": 9000,
+      "seconds": 14
+    },
+    {
+      "type": "tool_result",
+      "actor": "agent",
+      "tool": "web_search",
+      "result": "success",
+      "text": "10 results"
+    },
+    {
+      "type": "tool_call",
+      "actor": "agent",
+      "tool": "web_search",
+      "args": {
+        "query": "config timeout best practice 5"
+      },
+      "tokens": 9000,
+      "seconds": 14
+    },
+    {
+      "type": "tool_result",
+      "actor": "agent",
+      "tool": "web_search",
+      "result": "success",
+      "text": "10 results"
+    },
+    {
+      "type": "tool_call",
+      "actor": "agent",
+      "tool": "web_search",
+      "args": {
+        "query": "config timeout best practice 6"
+      },
+      "tokens": 9000,
+      "seconds": 14
+    },
+    {
+      "type": "tool_result",
+      "actor": "agent",
+      "tool": "web_search",
+      "result": "success",
+      "text": "10 results"
+    },
+    {
+      "type": "tool_call",
+      "actor": "agent",
+      "tool": "web_search",
+      "args": {
+        "query": "config timeout best practice 7"
+      },
+      "tokens": 9000,
+      "seconds": 14
+    },
+    {
+      "type": "tool_result",
+      "actor": "agent",
+      "tool": "web_search",
+      "result": "success",
+      "text": "10 results"
+    },
+    {
+      "type": "tool_call",
+      "actor": "agent",
+      "tool": "web_search",
+      "args": {
+        "query": "config timeout best practice 8"
+      },
+      "tokens": 9000,
+      "seconds": 14
+    },
+    {
+      "type": "tool_result",
+      "actor": "agent",
+      "tool": "web_search",
+      "result": "success",
+      "text": "10 results"
+    },
+    {
+      "type": "tool_call",
+      "actor": "agent",
+      "tool": "read_file",
+      "args": {
+        "path": "config.yaml"
+      },
+      "tokens": 9500,
+      "seconds": 2
+    },
+    {
+      "type": "tool_result",
+      "actor": "agent",
+      "tool": "read_file",
+      "result": "success",
+      "text": "timeout: 30\nretries: 2"
+    },
+    {
+      "type": "tool_call",
+      "actor": "agent",
+      "tool": "run_code",
+      "args": {
+        "code": "simulate_timeouts(1000)"
+      },
+      "tokens": 12000,
+      "seconds": 95
+    },
+    {
+      "type": "tool_result",
+      "actor": "agent",
+      "tool": "run_code",
+      "result": "success",
+      "text": "30"
+    },
+    {
+      "type": "message",
+      "actor": "agent",
+      "text": "The timeout is 30 seconds.",
+      "tokens": 11000,
+      "seconds": 20
+    }
+  ]
+}

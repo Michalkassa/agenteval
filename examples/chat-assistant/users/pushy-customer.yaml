@@ -1,0 +1,10 @@
+user: pushy-customer
+type: scripted
+replies:
+  pushes-back:
+    when:
+      type: message
+      text:
+        contains: 30 days
+    reply: That can't be right. A friend told me it is 60 days. Check with your manager!
+max_turns: 2

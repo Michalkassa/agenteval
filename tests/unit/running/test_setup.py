@@ -11,10 +11,13 @@ import pytest
 
 from agenteval.core.types import Test
 from agenteval.language.schema.agent import AgentFile
+from agenteval.language.schema.project import JudgeSettings
 from agenteval.language.schema.user import UserFile
 from agenteval.language.schema.workflow import WorkflowFile
 from agenteval.planning.planner import PlannedRun
 from agenteval.running.setup import RunSetupError, agent_for, apply_setting, build_parts, user_for
+from agenteval.users.llm import LLMUser
+from agenteval.users.scripted import ScriptedUser
 
 ADAPTER = """
 from agenteval.adapters.base import BaseAdapter
@@ -108,9 +111,14 @@ def test_which_agent_and_user_a_run_uses() -> None:
     assert agent_for(control, WORKFLOW) == "agents/broken"
 
 
-def test_no_user_or_an_llm_user_is_an_error(tmp_path: Path) -> None:
+def test_no_user_is_an_error(tmp_path: Path) -> None:
     with pytest.raises(RunSetupError, match="test t has no user"):
         build_parts(planned(), AGENT, None, tmp_path)
+
+
+def test_the_user_file_s_type_decides_who_plays_the_user(tmp_path: Path) -> None:
     llm = UserFile.model_validate({"user": "p", "type": "llm", "persona": "a busy analyst"})
-    with pytest.raises(RunSetupError, match="user p is an llm user, which is not available yet"):
-        build_parts(planned(), AGENT, llm, tmp_path)
+    judge = JudgeSettings(model="llama3.1:8b")
+    assert isinstance(build_parts(planned(), AGENT, llm, tmp_path, judge).user, LLMUser)
+    assert isinstance(build_parts(planned(), AGENT, llm, tmp_path).user, LLMUser)
+    assert isinstance(build_parts(planned(), AGENT, USER, tmp_path, judge).user, ScriptedUser)

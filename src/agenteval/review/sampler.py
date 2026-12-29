@@ -4,7 +4,7 @@ Each check gets its own sample: `sample` of the runs it was scored on (rounded u
 spread evenly across settings and picked at random from a seed. On top of that,
 every check whose outcome or severity is listed in `always` (default `failed`) is
 reviewed. Settings come from the workflow, then the test, then the check itself.
-Control runs are never reviewed.
+Control and smoke runs are never reviewed.
 """
 
 from __future__ import annotations
@@ -35,7 +35,7 @@ def sample_runs(runs: list[Run], settings: Review, seed: int = 0) -> list[Review
     picked: set[tuple[str, str]] = set()
     sampled_from: dict[tuple[str, float], list[Run]] = defaultdict(list)
     for run in runs:
-        if run.is_control:
+        if run.is_control or run.is_smoke:
             continue
         for score in run.scores:
             review = review_for(run, score.check, settings)

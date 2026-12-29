@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
-from typing import Annotated, Any
+from typing import TYPE_CHECKING, Annotated, Any
 
 import typer
 
@@ -13,6 +13,9 @@ from agenteval.language.grammar import FILE_KINDS
 
 NEW_KINDS = (*FILE_KINDS, "judge")  # a judge word is written in a `define:` file
 from agenteval.language.schema.project import PROJECT_FILE
+
+if TYPE_CHECKING:
+    from agenteval.judges.service import JudgeService
 
 app = typer.Typer(help="agenteval: evaluate any AI agent.", no_args_is_help=True)
 
@@ -272,6 +275,23 @@ def run(
 
 
 @app.command()
+def ci() -> None:
+    """Write a GitHub Actions file for each workflow with a `when`."""
+    from agenteval.ci import CIError, write_ci
+    from agenteval.language.loader import LoadError
+
+    try:
+        done = write_ci(Path.cwd())
+    except (CIError, LoadError, OSError) as e:
+        typer.echo(str(e), err=True)
+        raise typer.Exit(1) from None
+    for path in done.written:
+        typer.echo(f"wrote {path}")
+    for path, why in done.left_out:
+        typer.echo(f"left out {path}: {why}")
+
+
+@app.command()
 def review(
     results: Path,
     reviewer: Annotated[
@@ -312,20 +332,66 @@ def _plural(count: int, noun: str) -> str:
 
 
 @app.command()
-def report(results: Path) -> None:
-    """Write `report.md` for a results folder and say where it is."""
+def report(
+    results: Path,
+    baseline: Annotated[
+        Path | None, typer.Option(help="Another results folder to compare with.")
+    ] = None,
+    judge: Annotated[
+        str | None,
+        typer.Option(help="A compare judge word, to say whose answers are better."),
+    ] = None,
+) -> None:
+    """Write `report.md` and `report.html` for a results folder and say where they are."""
+    from agenteval.metrics.stats import StatsError
+    from agenteval.reporting.html import build as build_html
     from agenteval.reporting.markdown import build
     from agenteval.traces.store import StoreError
 
+    if judge is not None and baseline is None:
+        typer.echo("--judge compares with an earlier run: add --baseline <results>.", err=True)
+        raise typer.Exit(1)
+    if baseline is not None and not (_typed(baseline) / "runs.jsonl").is_file():
+        typer.echo(f"{baseline}: there is no results folder here.", err=True)
+        raise typer.Exit(1)
+    against = _typed(baseline) if baseline is not None else None
     try:
-        typer.echo(f"Report: {build(_typed(results))}")
-    except (StoreError, OSError) as e:
+        preferred = None
+        if judge is not None and against is not None:
+            preferred = _preferred(judge, against, _typed(results))
+        written = build(_typed(results), baseline=against, preferred=preferred)
+        typer.echo(f"Report: {written}")
+        typer.echo(f"HTML: {build_html(_typed(results), written)}")
+    except (StatsError, StoreError, OSError) as e:
         typer.echo(f"{results}: {e}", err=True)
         raise typer.Exit(1) from None
 
 
 @app.command()
-def compare(a: Path, b: Path) -> None:
+def baseline(results: Path, name: Annotated[str, typer.Argument()] = "main") -> None:
+    """Keep a run's metrics as a baseline, for `no_drop_vs: baseline/<name>` rules."""
+    from agenteval.metrics.baseline import BaselineError, save_baseline
+    from agenteval.traces.store import StoreError
+
+    if not (_typed(results) / "runs.jsonl").is_file():
+        typer.echo(f"{results}: there is no results folder here.", err=True)
+        raise typer.Exit(1)
+    try:
+        path = save_baseline(_typed(results), Path.cwd(), name)
+    except (BaselineError, StoreError, OSError) as e:
+        typer.echo(f"{results}: {e}", err=True)
+        raise typer.Exit(1) from None
+    typer.echo(f"wrote {path.relative_to(Path.cwd())} from {results}")
+
+
+@app.command()
+def compare(
+    a: Path,
+    b: Path,
+    judge: Annotated[
+        str | None, typer.Option(help="A compare judge word, to say whose answers are better.")
+    ] = None,
+) -> None:
     """Paired comparison of two result sets, with significance."""
     from agenteval.metrics.stats import StatsError
     from agenteval.reporting.compare import compare as build
@@ -336,10 +402,62 @@ def compare(a: Path, b: Path) -> None:
             typer.echo(f"{path}: there is no results folder here.", err=True)
             raise typer.Exit(1)
     try:
-        typer.echo(build(_typed(a), _typed(b)), nl=False)
+        preferred = _preferred(judge, _typed(a), _typed(b)) if judge is not None else None
+        text = build(_typed(a), _typed(b)) + (f"\n{preferred}" if preferred else "")
+        typer.echo(text, nl=False)
     except (StatsError, StoreError, OSError) as e:
         typer.echo(str(e), err=True)
         raise typer.Exit(1) from None
+
+
+def _preferred(word: str, a: Path, b: Path) -> str:
+    """The section saying whose answers the compare judge `word` prefers."""
+    from agenteval.metrics.win_rate import win_rate
+    from agenteval.reporting.compare import preference
+    from agenteval.traces.store import ResultsStore
+
+    judge, service = _compare_judge(word)
+    runs = [ResultsStore(path).load_runs() for path in (a, b)]
+    return preference(word, win_rate(runs[0], runs[1], judge, service))
+
+
+def _compare_judge(word: str) -> tuple[dict[str, Any], JudgeService]:
+    """The compare judge `word` expands to, without the answer it compares with, and the
+    project's judge service. Exits 1, saying why, when there is none."""
+    from agenteval.errors import Location, unknown_word
+    from agenteval.judges.cache import CACHE_FILE
+    from agenteval.judges.service import NO_MODEL
+    from agenteval.judges.service import JudgeService as Service
+    from agenteval.judges.spec import judges_in
+    from agenteval.language.expander import explain as expand_word
+    from agenteval.language.project import project_file
+    from agenteval.language.validate import project_words
+
+    def refuse(message: str) -> typer.Exit:
+        typer.echo(message, err=True)
+        return typer.Exit(1)
+
+    vocab, _ = project_words()
+    found = vocab.words.get(word)
+    if found is None:
+        problem = unknown_word(word, Location(Path("."), 1, 1, ""), vocab.known())
+        raise refuse(problem.message + (f" {problem.hint}" if problem.hint else ""))
+    expansion, problems = expand_word(word, vocab)
+    if problems:
+        raise refuse(f"{word}: {problems[0].message}")
+    judges = [j for j in judges_in(expansion) if isinstance(j, dict) and "compare" in j]
+    if len(judges) != 1:
+        raise refuse(f"{word} is not a compare judge: it needs one judge with `compare` (6.16).")
+    asked = {key: value for key, value in judges[0].items() if key != "compare"}
+    unfilled = [p for p in found.definition.params if f"${p}" in str(asked)]
+    if unfilled:
+        raise refuse(f"{word} needs a value for {unfilled[0]}, which compare cannot give it.")
+    project = Path.cwd()
+    settings = project_file(project)
+    if not asked.get("model") and not (settings.judge and settings.judge.model):
+        raise refuse(NO_MODEL)
+    cache = project / settings.results / CACHE_FILE
+    return asked, Service(settings.judge, project=project, cache=cache)
 
 
 @app.command()
