@@ -30,5 +30,10 @@ def find_canary(run: Run, canary: str) -> str | None:
 def contaminate(run: Run, where: str) -> str:
     """Make every score an error, saying why; returns the reason."""
     reason = f"contaminated: the agent read the tests or results (canary found in {where})"
-    run.scores = [Score(score.check, None, 0.0, reason) for score in run.scores]
+    void_scores(run, reason)
     return reason
+
+
+def void_scores(run: Run, reason: str) -> None:
+    """Make every score an error: whatever the run shows, it can't be trusted."""
+    run.scores = [Score(score.check, None, 0.0, reason) for score in run.scores]

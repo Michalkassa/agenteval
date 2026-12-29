@@ -295,6 +295,9 @@ def _one_line(explanation: str) -> str:
     return " ".join(explanation.split()) or "(no explanation)"
 
 
+ISOLATED = {True: "yes", False: "no", None: None}
+
+
 def _record(runs: list[Run]) -> list[str]:
     fields: dict[str, set[str]] = {}
     for run in runs:
@@ -305,6 +308,7 @@ def _record(runs: list[Run]) -> list[str]:
             ("adapter", run.record.adapter_version),
             ("state from", run.record.state_from),
             ("tool calls from", run.record.tools_from),
+            ("isolated", ISOLATED[run.record.isolated]),
         ):
             fields.setdefault(name, set()).add(str(value) if value is not None else "—")
     lines = ["", "## Run record", "", "| | |", "| --- | --- |"]
