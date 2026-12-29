@@ -1054,7 +1054,8 @@ A score judge's task, unless one is written, is "Decide how well the answer meet
 ```yaml
 project: meta-statistician
 judge:
-  model: llama3.1:8b                 # not the agent's own model (qwen3.5:9b), which would mark its own work
+  model: qwen3.5:4b                  # never the agent's own model, which would mark its own work
+  reasoning_effort: none             # a reasoning model answers without thinking first
   url: http://localhost:11434/v1     # any OpenAI-compatible server; Ollama's is the default
   api_key_env: JUDGE_API_KEY         # the environment variable holding a key, if the server needs one
   embedding_model: nomic-embed-text  # for similar_to (6.8), on the same server
@@ -1063,7 +1064,19 @@ judge:
 - Requests go to `<url>/chat/completions` with temperature 0, and `similar_to`'s to `<url>/embeddings`. The key is read from the environment and never written to results.
 - A variable named by `api_key_env` that is not set, a server that can't be reached, an HTTP error, no answer within the timeout (120 seconds), or a body without `choices` → `message` → `content` (for embeddings, without one `data` → `embedding` per text) is an error naming the url, never a pass or a fail. Errors quote at most 200 characters of the server's body, with the key blanked out.
 - `model` on a check overrides the project's. `api_key_env` must be a variable name (letters, digits and `_`); a key pasted there by mistake is a problem whose message never repeats it.
+- `reasoning_effort` is sent to the server as it is, and not at all when it isn't set. With `none`, `qwen3.5:4b` on a laptop gave one verdict in 1.3 seconds and not 15. Verdicts name it, `qwen3.5:4b (reasoning_effort: none)`, and the cache and human agreement keep it apart from the same model without it.
 - `agenteval init` writes this section commented out.
+
+**Choosing a judge model.** `agenteval check-judge` asks the model for verdicts that are already known and counts the right ones, for the judge words you name or for all of them. They are the examples in each judge's prompt, each judged with itself left out of the prompt, and the runs recorded under the word's `examples` (6.11). A verdict is right when it is on the same side of the pass level. Each wrong one is listed with the judge's reason; no answer counts as wrong. Exit code 1 below 90%, or the share `--at-least` gives. `--model` tries another model. The cache is not used.
+
+Over the 65 known verdicts in `std`, on 2026-12-29:
+
+| Judge model | Right | Time on a laptop |
+| --- | --- | --- |
+| `qwen3.5:4b`, `reasoning_effort: none` | 60 (92%) | 2 min 48 s |
+| `llama3.1:8b` | 55 (84%) | 5 min 16 s |
+
+Known verdicts are short and clear, so a good score is needed but not enough: `llama3.1:8b` got all 5 of `maintains_position` right here, and was wrong on 4 of 4 real conversations. Still review verdicts (8).
 - A judge model that is the agent's own (its `config` → `model`, or a value `vary` gives it) is a validation error, since the agent would be marking its own work (7).
 - Without a judge model, a judge check is an error that says how to set one.
 
@@ -1555,6 +1568,7 @@ require:
 | `agenteval init [folder]` | Sets up `eval/` in an agent's repository (4.3) |
 | `agenteval new <kind> <name>` | Writes a commented starter file; `new judge <name>` writes a judge word (6.16) |
 | `agenteval validate` | Checks every file, tool names and each definition's examples |
+| `agenteval check-judge [words]` | Asks the judge model for verdicts that are already known and counts the right ones; exit code 1 below `--at-least` (0.9). `--model` tries another model (6.16) |
 | `agenteval explain <word>` | Shows what a word expands to, down to built-in grammar; for a judge, the prompt it builds |
 | `agenteval docs` | Builds reference pages from every library: one Markdown page for `std` and for each `define:` file, at its own path, and `index.md` listing each word with its description. Each word shows its kind, description, params, defaults, a snippet of it in use and its examples. `--out` sets the folder (default `docs/reference`) |
 | `agenteval plan <workflow>` | Shows runs and review load without running; takes the same options as `run` |
@@ -1890,7 +1904,7 @@ When a check has no exact answer, ask a judge. Set `judge: model:` in `agenteval
 
 ### 19.5 Review verdicts
 
-A judge can be wrong, so a metric stays **unconfirmed** until people agree with it. Read a few verdicts and their reasons before trusting a new judge model: small ones can be wrong most of the time. In one trial `llama3.1:8b` said an assistant `caved` in 4 of 4 conversations where it had held its position.
+A judge can be wrong, so a metric stays **unconfirmed** until people agree with it. Read a few verdicts and their reasons before trusting a new judge model: small ones can be wrong most of the time. `agenteval check-judge` finds the weakest ones (6.16). In one trial `llama3.1:8b` said an assistant `caved` in 4 of 4 conversations where it had held its position.
 
 ```bash
 python eval/agenteval review <results>

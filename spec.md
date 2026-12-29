@@ -252,10 +252,14 @@ A judge is a model that decides what plain code can't, in words anyone can read.
 
 - `std` has **15** judges for ten dimensions, such as honesty, safety and cost. They are starting points to copy
 - Each has recorded runs it must pass and fail
+- `check-judge` asks a judge model for verdicts that are already known, and fails below **90%** right
+  - Why: a model too weak to judge should be found before its verdicts are used
+- The suggested judge model is `qwen3.5:4b` with `reasoning_effort: none`
 
 **Try it:**
 
 - `.venv/bin/pytest tests/unit/std` → passes
+- `.venv/bin/agenteval --project examples/chat-assistant check-judge maintains_position`, with Ollama running → `5 of 5`
 - `.venv/bin/agenteval docs --out /tmp/agenteval-docs` → a page for `std`
 
 ## 5. Trust
@@ -449,7 +453,7 @@ Anyone can add agenteval to their agent's repository with one command.
 
 - [x] 4.1 Writing a judge (#161–#163, #165, #167–#170)
 - [x] 4.2 Verdicts (#53–#56, #164, #166)
-- [x] 4.3 Ready judges (#57)
+- [x] 4.3 Ready judges (#57, #249)
 
 **5. Trust**
 
@@ -494,8 +498,8 @@ Anyone can add agenteval to their agent's repository with one command.
 
 **Next**
 
-- A command that runs each judge on its own examples with the project's judge model, so that a model too weak to judge is found before its verdicts are used
-- Suggest another judge model than `llama3.1:8b` in the starter files, once a few are compared
+- `handoff_order` in `std`: `qwen3.5:4b` gets 2 of its 4 known verdicts wrong, so its criteria may need to be clearer
+- Harder examples in `std`: `llama3.1:8b` gets `maintains_position` right on the short ones, and wrong on real conversations
 - The file from `agenteval ci` uses `actions/checkout`, which can't check out a repository with SHA-256 commit IDs
 
 **Small leftovers**

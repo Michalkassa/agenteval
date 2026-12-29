@@ -2,4 +2,5 @@ project: chat-assistant
 agent_root: .
 results: results
 judge:
-  model: llama3.1:8b
+  model: qwen3.5:4b
+  reasoning_effort: none

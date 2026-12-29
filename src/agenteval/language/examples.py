@@ -70,7 +70,7 @@ def _word_examples(
     examples = definition.examples
     assert examples is not None
     at = ("define", name, "examples")
-    named = {name: _use(name, definition)}
+    named = {name: use_in_examples(name, definition)}
     expanded, found = expand_checks(named, vocab, lambda _: file.locate(at))
     if found:
         return ExampleResults(problems=found)  # can't be run without the word's arguments
@@ -81,7 +81,7 @@ def _word_examples(
     for kind, paths in (("pass", examples.pass_), ("fail", examples.fail)):
         location = file.locate((*at, kind))
         for path in paths:
-            run, problem = _read_run(path, location, project)
+            run, problem = read_example_run(path, location, project)
             if problem is not None:
                 problems.append(problem)
             elif skipping:
@@ -97,10 +97,10 @@ def _needs_judge_model(check: Any, judges: JudgeService) -> bool:
     return any(model_for(read_judge(j)[0], judges.settings) is None for j in judges_in(check))
 
 
-def _use(name: str, definition: Definition) -> Any:
+def use_in_examples(name: str, definition: Definition) -> Any:
     """The word as a check, given its examples' arguments."""
-    assert definition.examples is not None
-    given: dict[str, Any] | bool = definition.examples.with_ or ({} if definition.params else True)
+    arguments = definition.examples.with_ if definition.examples is not None else None
+    given: dict[str, Any] | bool = arguments or ({} if definition.params else True)
     if definition.is_ == "matcher":
         return {"output": {name: given}}
     if definition.is_ == "event":
@@ -110,7 +110,7 @@ def _use(name: str, definition: Definition) -> Any:
     return {name: given}
 
 
-def _read_run(path: str, location: Location, project: Path) -> tuple[Any, Problem | None]:
+def read_example_run(path: str, location: Location, project: Path) -> tuple[Any, Problem | None]:
     """The run recorded at `path`, or the problem with it."""
     target = (project / path).resolve()
     if not target.is_relative_to(project):

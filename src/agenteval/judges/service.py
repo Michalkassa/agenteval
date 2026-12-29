@@ -20,7 +20,7 @@ from agenteval.evaluation.transforms import apply as apply_transform
 from agenteval.judges import client
 from agenteval.judges.cache import ReplyCache
 from agenteval.judges.prompt import build_prompt
-from agenteval.judges.spec import FromFile, load_files, model_for, read_judge
+from agenteval.judges.spec import FromFile, judge_name, load_files, model_for, read_judge
 from agenteval.judges.verdict import read_comparison, read_verdict
 from agenteval.language.schema.project import JudgeSettings
 
@@ -70,7 +70,11 @@ class JudgeService:
         calls: list[Judged] = []
         for swapped in (False, True) if judge.compare is not None else (False,):
             prompt = build_prompt(judge, input, text, swapped)
-            calls.append(Judged(model, hashlib.sha256(prompt.encode()).hexdigest()))
+            calls.append(
+                Judged(
+                    judge_name(model, self.settings), hashlib.sha256(prompt.encode()).hexdigest()
+                )
+            )
             try:
                 replies.append(self._reply(prompt, model))
             except client.JudgeError as failed:
@@ -103,12 +107,13 @@ class JudgeService:
     def _reply(self, prompt: str, model: str) -> str:
         """The model's reply to `prompt`, from the cache when it has been asked before.
         A call that failed raises `JudgeError` and is not cached."""
-        cached = self.cache.get(prompt, model) if self.cache is not None else None
+        name = judge_name(model, self.settings)
+        cached = self.cache.get(prompt, name) if self.cache is not None else None
         if cached is not None:
             return cached
         reply = self.ask(prompt, model, self.settings or JudgeSettings())
         if self.cache is not None:
-            self.cache.put(prompt, model, reply)
+            self.cache.put(prompt, name, reply)
         return reply
 
 

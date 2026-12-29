@@ -27,7 +27,13 @@ class JudgeError(AgentEvalError):
 
 def ask(prompt: str, model: str, settings: JudgeSettings, timeout: float = TIMEOUT) -> str:
     """The judge model's reply to `prompt`: the text of its first choice."""
-    body = {"model": model, "messages": [{"role": "user", "content": prompt}], "temperature": 0}
+    body: dict[str, Any] = {
+        "model": model,
+        "messages": [{"role": "user", "content": prompt}],
+        "temperature": 0,
+    }
+    if settings.reasoning_effort is not None:
+        body["reasoning_effort"] = settings.reasoning_effort
     text, url, key = _post("chat/completions", body, settings, timeout)
     reply = _reply_text(text)
     if reply is None:

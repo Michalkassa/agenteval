@@ -295,3 +295,9 @@ def model_for(judge: Judge | None, settings: JudgeSettings | None) -> str | None
     A judge that could not be read (None) has no model of its own."""
     own = judge.model if judge is not None else None
     return own or (settings.model if settings is not None else None)
+
+
+def judge_name(model: str, settings: JudgeSettings | None) -> str:
+    """The model as its verdicts name it. The same model thinking more or less is another judge."""
+    effort = settings.reasoning_effort if settings is not None else None
+    return model if effort is None else f"{model} (reasoning_effort: {effort})"
