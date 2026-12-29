@@ -100,7 +100,11 @@ def read_subject(share: Share, path: Any) -> Any:
         return file(share, rest)
     if name not in VALUES:
         return Missing(f"the subject {name!r}")
-    value: Any = VALUES[name](share)
+    return follow(name, VALUES[name](share), rest)
+
+
+def follow(name: str, value: Any, rest: Any) -> Any:
+    """The part of the subject `name`, whose value is `value`, that the path `rest` leads to."""
     where = name
     while rest is not None and rest is not True:
         key, rest = next(iter(rest.items())) if isinstance(rest, dict) else (rest, None)

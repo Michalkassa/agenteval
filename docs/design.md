@@ -853,6 +853,15 @@ A scripted user opens with the test's input message. After each turn of the agen
 
 Statistics: `pass_rate`, `pass_at_1`, `pass_at_k`, `pass_all_k` (pass^k), `mean`, `ci_lower`, `ci_upper`, `human_agreement`.
 
+A rule is written like a check, with the same combinators and matchers, but looks at `metrics` or at `usage` (`tokens`, `steps`, `seconds`, `turns`: the mean per run). It must hold in every setting. After the runs, `agenteval run` prints a line per rule:
+
+```
+pass   require critical-always-pass  metrics: …
+skip   require no-overfitting  needs held-out tests: add --held-out
+```
+
+With `require`, the rules decide the exit code: 0 when all pass, even if a run failed, and 1 when one fails or cannot be decided. A rule about `held_out` is skipped when held-out tests were left out. The exit code is also 1 when a planned run, or every run of a control agent, could not be set up, since no metric would show it. Without `require`, or when every rule was skipped, it is 0 when every run passed and every control was caught.
+
 Metric rules can also use `no_drop_vs: baseline/main` (no drop beyond `tolerance`, a number or `noise`) and `gap_to` (compare with another metric).
 
 ### 6.16 Judges: checks an LLM decides
