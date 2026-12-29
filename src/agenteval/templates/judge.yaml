@@ -43,4 +43,4 @@ define:
         #   file: answers/refunds.md
         # compare:  # another answer to weigh against; the scale is then worse, tie, better
         #   file: answers/last-release.md
-        # model: llama3.1:8b  # the judge model for this word, if not the one in agenteval.yaml
+        # model: qwen3.5:4b   # the judge model for this word, if not the one in agenteval.yaml

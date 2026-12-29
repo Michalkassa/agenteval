@@ -37,6 +37,19 @@
           "title": "Url",
           "type": "string"
         },
+        "reasoning_effort": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "How long a reasoning model thinks first, sent to the server as it is; `none` turns it\noff in Ollama. Default: not sent.",
+          "title": "Reasoning Effort"
+        },
         "api_key_env": {
           "anyOf": [
             {

@@ -214,6 +214,62 @@ def explain(word: str) -> None:
 
 
 @app.command()
+def check_judge(
+    words: Annotated[list[str] | None, typer.Argument()] = None,
+    model: Annotated[
+        str | None, typer.Option(help="Try this model instead of the judges' own.")
+    ] = None,
+    at_least: Annotated[
+        float, typer.Option(min=0, max=1, help="The share that must be right.")
+    ] = 0.9,
+) -> None:
+    """Ask the judge model for verdicts that are already known, and count the right ones.
+
+    They are the examples of the judge words named, or of every judge word. Exits 1 when too
+    few are right.
+    """
+    from agenteval.judges.known import JudgeWord
+    from agenteval.judges.service import NO_MODEL, JudgeService
+    from agenteval.judges.spec import judges_in
+    from agenteval.language.project import project_file
+    from agenteval.language.validate import project_words
+
+    project = Path.cwd()
+    vocab, _ = project_words()
+    judge_words = {n: w for n, w in vocab.words.items() if any(judges_in(w.definition.body))}
+    for name in words or []:
+        if name not in judge_words:
+            typer.echo(f"{name} is not a judge word.", err=True)
+            raise typer.Exit(1)
+    service = JudgeService(project_file(project).judge, project=project)  # no cache: ask again
+    asked = [JudgeWord(judge_words[n], vocab, project, model) for n in words or judge_words]
+    models = set().union(*(word.models(service) for word in asked))
+    if None in models:
+        typer.echo(NO_MODEL, err=True)
+        raise typer.Exit(1)
+    right = total = 0
+    width = max((len(word.name) for word in asked), default=0)
+    for word in asked:
+        if word.problem is not None:
+            typer.echo(f"{word.name:{width}}  left out: {word.problem}")
+            continue
+        known = list(word.ask(service))
+        right += sum(k.right for k in known)
+        total += len(known)
+        typer.echo(f"{word.name:{width}}  {sum(k.right for k in known)} of {len(known)}")
+        for wrong in (k for k in known if not k.right):
+            typer.echo(f"  {wrong}")
+    if total == 0:
+        typer.echo("There are no examples to ask about: give a judge some (6.16).", err=True)
+        raise typer.Exit(1)
+    typer.echo(
+        f"{', '.join(sorted(map(str, models)))}: {right} of {total} right ({100 * right // total}%)"
+    )
+    if right / total < at_least:
+        raise typer.Exit(1)
+
+
+@app.command()
 def docs(out: Annotated[Path, typer.Option()] = Path("docs/reference")) -> None:
     """Build reference pages from every library: `std` and each `define:` file.
 

@@ -20,6 +20,9 @@ class JudgeSettings(Strict):
     """The model that turns texts into embeddings for `similar_to`, on the same server."""
     url: str = OLLAMA_URL
     """Any OpenAI-compatible server. Default: Ollama's, on this machine."""
+    reasoning_effort: str | None = None
+    """How long a reasoning model thinks first, sent to the server as it is; `none` turns it
+    off in Ollama. Default: not sent."""
     api_key_env: str | None = None
     """The environment variable holding the server's key, if it needs one; never the key."""
 

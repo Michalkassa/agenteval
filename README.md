@@ -96,7 +96,7 @@ The [user guide](docs/reference.md#19-user-guide) goes from here to your first r
 | To | Run |
 | --- | --- |
 | Start | `init`, `new` |
-| Check your files before running | `validate`, `explain`, `plan`, `docs`, `schema` |
+| Check your files before running | `validate`, `check-judge`, `explain`, `plan`, `docs`, `schema` |
 | Run the tests | `run`, `ci` |
 | Look at what happened | `report`, `replay`, `review` |
 | See whether it got better | `compare`, `baseline` |
