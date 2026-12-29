@@ -53,7 +53,7 @@ class ReplyCache:
 def _entries(text: str) -> list[tuple[str, str]]:
     """Each readable line's key and reply."""
     entries = []
-    for line in text.splitlines():
+    for line in text.split("\n"):  # splitlines() also splits on characters inside a reply
         try:
             data = json.loads(line)
         except ValueError:
