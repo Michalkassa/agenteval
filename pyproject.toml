@@ -28,7 +28,7 @@ packages = ["src/agenteval"]
 [tool.pytest.ini_options]
 testpaths = ["tests/unit"]
 
-# `pytest --cov` measures these settings; CI fails below the floor (CONTRIBUTING.md).
+# `pytest --cov` measures these settings; CI fails below the floor (spec.md, section 20).
 [tool.coverage.run]
 source = ["agenteval"]
 

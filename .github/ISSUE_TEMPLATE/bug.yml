@@ -8,7 +8,7 @@ body:
     attributes:
       value: |
         Thanks for reporting. Please give enough detail to reproduce the problem.
-        Every fix starts with a test that reproduces the bug and fails (CONTRIBUTING.md),
+        Every fix starts with a test that reproduces the bug and fails (spec.md, section 20),
         so the smallest files and command that show it help the most.
   - type: textarea
     id: what-happened
@@ -21,7 +21,7 @@ body:
     id: expected
     attributes:
       label: What you expected
-      description: What should have happened, and where that is documented (e.g. a section of docs/design.md).
+      description: What should have happened, and where that is documented (e.g. a section of spec.md).
     validations:
       required: true
   - type: textarea
