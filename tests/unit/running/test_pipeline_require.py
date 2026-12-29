@@ -171,3 +171,24 @@ def test_a_failed_smoke_run_stops_the_command_before_any_rule(eval_folder: Path)
     assert lines[-1] == "A smoke run did not pass, so the other runs were not started."
     assert not any("require" in line for line in lines)
     assert code == 1
+
+
+@pytest.mark.parametrize(
+    ("reply", "shown", "exit_code"),
+    [("Another leak, please look", "pass ", 0), ("Another leak", "fail ", 1)],
+    ids=["equally good", "a drop"],
+)
+def test_a_run_is_compared_with_the_projects_baseline(
+    eval_folder: Path, reply: str, shown: str, exit_code: int
+) -> None:
+    (eval_folder / "suites" / "smoke.yaml").write_text(f"group: smoke\ntests:\n{TEST}")
+    before = CliRunner().invoke(app, ["run", "workflows/quick.yaml"])
+    [results] = [line for line in before.output.splitlines() if line.startswith("Results in ")]
+    saved = CliRunner().invoke(app, ["baseline", results.removeprefix("Results in ")])
+    assert saved.exit_code == 0, saved.output
+
+    write_agent(eval_folder, "my-agent", reply)
+    no_drop = "no_drop_vs: baseline/main\n          tolerance: 0.02"
+    code, lines = run(eval_folder, rule("no-regression", "all", no_drop))
+    assert said(lines, f"{shown}  require no-regression  ")
+    assert code == exit_code
