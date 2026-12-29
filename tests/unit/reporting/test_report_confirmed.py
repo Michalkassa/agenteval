@@ -41,8 +41,9 @@ def reviews(check: str, verdicts: list[bool]) -> list[Verdict]:
 
 
 def cell(text: str, name: str) -> str:
-    """The last cell of the row for a check or dimension."""
-    [row] = [line for line in text.splitlines() if line.startswith(f"| {name} |")]
+    """The last cell of the row for a check or dimension, in the tables under `## Checks:`."""
+    section = text.split("\n## Checks: ", 1)[1].split("\n## ", 1)[0]
+    [row] = [line for line in section.splitlines() if line.startswith(f"| {name} |")]
     return row.split("|")[-2].strip()
 
 
