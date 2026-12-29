@@ -1,10 +1,13 @@
 """Markdown report (design 10).
 
-From one results folder: a summary per setting; per setting the checks and dimensions,
-each with its judge-human agreement, marked until confirmed; coverage; warnings (contaminated runs,
-files changed outside a run's folder); the worst runs with every check's explanation; and
-the run record. Then where human review stands and how far reviewers agree. Baseline
-comparison, cost, controls and the held-out log come later (#155).
+From one results folder: how it compares with a baseline, if one is given; a summary per
+setting and per group; per setting the checks and dimensions, each with its judge-human
+agreement, marked until confirmed; coverage; which control agents were caught; cost and
+speed; warnings (contaminated runs, files changed outside a run's folder); the worst runs
+with every check's explanation; and the run record. Then where human review stands, how
+far reviewers agree, and the held-out log. A section is there only when its data is.
+
+Control and smoke runs appear only in their own sections and in the warnings.
 """
 
 from __future__ import annotations
@@ -16,8 +19,12 @@ from typing import Any
 from urllib.parse import quote
 
 from agenteval.core.types import Run, setting_name
-from agenteval.metrics.coverage import coverage
-from agenteval.metrics.engine import compute
+from agenteval.evaluation.evaluator import Evaluator
+from agenteval.evaluation.subjects import Share, usage
+from agenteval.metrics.coverage import controls, coverage
+from agenteval.metrics.engine import Outcomes, compute, rate
+from agenteval.metrics.stats import StatsError
+from agenteval.reporting.compare import comparison
 from agenteval.review.status import Status, agreement, statuses
 from agenteval.review.store import Verdict, load
 from agenteval.traces.store import ResultsStore
@@ -41,8 +48,11 @@ def build(
     runs = store.load_runs()
     verdicts = load(results)
     text = render(results.name, runs, verdicts)
+    if baseline is not None:
+        text = text.replace("\n## Summary\n", _compared(baseline, runs) + "\n## Summary\n", 1)
     if runs:
         text += _review(runs, verdicts, store.made(), now or datetime.now(UTC))
+    text += _held_out_log(store.held_out_log())
     out.write_text(text, encoding="utf-8")
     return out
 
@@ -51,10 +61,14 @@ def render(title: str, runs: list[Run], verdicts: Iterable[Verdict] = ()) -> str
     if not runs:
         return f"# {title}\n\nNo runs were saved.\n"
     metrics = compute(runs, verdicts)
+    real = [run for run in runs if not run.is_control and not run.is_smoke]
+    controls_run = sum(run.is_control for run in runs)
+    counts = [_count(len(real), "run"), _count(len(metrics.by_setting), "setting")]
+    counts += [_count(controls_run, "control run")] if controls_run else []
     lines = [
         f"# {title}",
         "",
-        f"{_count(len(runs), 'run')}, {_count(len(metrics.by_setting), 'setting')}.",
+        f"{', '.join(counts)}.",
         "",
     ]
     lines += [
@@ -70,6 +84,7 @@ def render(title: str, runs: list[Run], verdicts: Iterable[Verdict] = ()) -> str
                 lines.append(
                     f"| {setting} | {split} | {r['runs']} | {r['passes']} | {r['errors']} | {_rate(r)} |"
                 )
+    lines += _groups(real)
     for setting, found in metrics.by_setting.items():
         lines += [
             "",
@@ -91,8 +106,97 @@ def render(title: str, runs: list[Run], verdicts: Iterable[Verdict] = ()) -> str
         for name, d in found["dimensions"].items():
             score = "—" if d["score"] is None else _pct(d["score"])
             lines.append(f"| {name} | {score} | {d['checks']} | {_agreement(d)} |")
-    lines += _coverage(runs) + _warnings(runs) + _worst(runs) + _record(runs)
+    lines += _coverage(runs) + _controls(runs) + _cost(real)
+    lines += _warnings(runs) + _worst(real) + _record(real)
     return "\n".join(lines) + "\n"
+
+
+def _compared(baseline: Path, runs: list[Run]) -> str:
+    """How these runs compare with another results folder's, or why they cannot."""
+    try:
+        text = comparison(ResultsStore(baseline).load_runs(), runs)
+    except StatsError as e:
+        text = str(e)
+    return f"\n## Compared with {baseline.name}\n\n{text}\n"
+
+
+def _groups(runs: list[Run]) -> list[str]:
+    """Each group's runs per setting; a test's group is its id without the last part."""
+    outcomes: dict[str, dict[str, Outcomes]] = {}
+    for run in runs:
+        groups = outcomes.setdefault(setting_name(run.setting), {})
+        group = groups.setdefault(run.test.id.rpartition("/")[0] or run.test.id, {})
+        passed = Evaluator().run_passed(run.scores, run.test.checks)
+        group.setdefault(run.test.id, []).append(passed)
+    if len({group for groups in outcomes.values() for group in groups}) < 2:
+        return []
+    lines = [
+        "",
+        "## Groups",
+        "",
+        "| Setting | Group | Runs | Passed | Pass rate (95% CI) |",
+        "| --- | --- | --- | --- | --- |",
+    ]
+    for setting, groups in outcomes.items():
+        for name, found in groups.items():
+            r = rate(found)
+            lines.append(f"| {setting} | {name} | {r['runs']} | {r['passes']} | {_rate(r)} |")
+    return lines
+
+
+def _controls(runs: list[Run]) -> list[str]:
+    """Which deliberately broken agents the checks caught (design 9.2)."""
+    found = controls(runs)
+    if not found:
+        return []
+    lines = [
+        "",
+        "## Controls",
+        "",
+        "| Control | Caught | Checks that failed | Checks that did not |",
+        "| --- | --- | --- | --- |",
+    ]
+    for c in found:
+        failed, others = ", ".join(c.failed) or "—", ", ".join(c.not_failed) or "—"
+        lines.append(f"| {c.control} | {'yes' if c.caught else '**no**'} | {failed} | {others} |")
+    return lines
+
+
+def _cost(runs: list[Run]) -> list[str]:
+    """What a run used on average, per setting. Money is missing: runs record no prices."""
+    if not runs:
+        return []
+    used: dict[str, list[dict[str, Any]]] = {}
+    for run in runs:
+        used.setdefault(setting_name(run.setting), []).append(usage(Share(run)))
+    lines = [
+        "",
+        "## Cost and speed",
+        "",
+        "| Setting | Tokens per run | Steps per run | Seconds per run |",
+        "| --- | --- | --- | --- |",
+    ]
+    for setting, found in used.items():
+        tokens, steps, seconds = (
+            sum(u[name] for u in found) / len(found) for name in ("tokens", "steps", "seconds")
+        )
+        lines.append(f"| {setting} | {tokens:.0f} | {steps:.1f} | {seconds:.1f} |")
+    return lines
+
+
+def _held_out_log(entries: list[dict[str, Any]]) -> str:
+    """Who ran held-out tests or opened their runs, and when (design 9.1)."""
+    if not entries:
+        return ""
+    lines = ["", "## Held-out log", "", "| When | Who | What |", "| --- | --- | --- |"]
+    for entry in entries:
+        what = f"ran {', '.join(entry['ran'])}" if "ran" in entry else f"opened {entry['run']}"
+        lines.append(f"| {_when(datetime.fromisoformat(entry['at']))} | {entry['who']} | {what} |")
+    return "\n".join(lines) + "\n"
+
+
+def _when(moment: datetime) -> str:
+    return moment.astimezone(UTC).strftime("%Y-%m-%d %H:%M UTC")
 
 
 def _coverage(runs: list[Run]) -> list[str]:
@@ -100,7 +204,7 @@ def _coverage(runs: list[Run]) -> list[str]:
     rows = coverage(runs)
     if not rows:
         return []
-    controls = any(run.is_control for run in runs)
+    with_controls = any(run.is_control for run in runs)
     lines = [
         "",
         "## Coverage",
@@ -109,7 +213,7 @@ def _coverage(runs: list[Run]) -> list[str]:
         "| --- | --- | --- | --- | --- |",
     ]
     for r in rows:
-        caught = r.control_failed if controls else "—"
+        caught = r.control_failed if with_controls else "—"
         lines.append(f"| {r.check} | {r.passed} | {r.failed} | {r.errored} | {caught} |")
     never = [r.check for r in rows if r.never_failed]
     if never:
@@ -144,7 +248,7 @@ def _status(status: Status, now: datetime) -> str:
         return "reviewed"
     if status.deadline is None:
         return "under review"
-    when = status.deadline.astimezone(UTC).strftime("%Y-%m-%d %H:%M UTC")
+    when = _when(status.deadline)
     if now <= status.deadline:
         return f"under review until {when}"
     return f"unconfirmed: not reviewed by the deadline ({when})"

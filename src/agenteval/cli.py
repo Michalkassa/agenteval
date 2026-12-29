@@ -312,13 +312,22 @@ def _plural(count: int, noun: str) -> str:
 
 
 @app.command()
-def report(results: Path) -> None:
+def report(
+    results: Path,
+    baseline: Annotated[
+        Path | None, typer.Option(help="Another results folder to compare with.")
+    ] = None,
+) -> None:
     """Write `report.md` for a results folder and say where it is."""
     from agenteval.reporting.markdown import build
     from agenteval.traces.store import StoreError
 
+    if baseline is not None and not (_typed(baseline) / "runs.jsonl").is_file():
+        typer.echo(f"{baseline}: there is no results folder here.", err=True)
+        raise typer.Exit(1)
+    against = _typed(baseline) if baseline is not None else None
     try:
-        typer.echo(f"Report: {build(_typed(results))}")
+        typer.echo(f"Report: {build(_typed(results), baseline=against)}")
     except (StoreError, OSError) as e:
         typer.echo(f"{results}: {e}", err=True)
         raise typer.Exit(1) from None

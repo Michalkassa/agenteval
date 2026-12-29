@@ -1232,9 +1232,24 @@ How they are computed: pass@k = 1 − C(n−c, k) / C(n, k) and pass^k = C(c, k)
 
 **The plan.** A workflow makes one run per test, per `vary` combination, per repeat; `vary` is multiplied out in the order written, and `--vary agent.config.model=q4` pins one setting (or adds one the workflow does not vary). Each control agent then runs every chosen test once, with the agent's own settings. Held-out tests are left out unless `--held-out` is given. `--tests` picks tests by whole names in their id: `spots-leak`, `leakage/spots-leak`, or the group `leakage`; a name that picks nothing is an error with the closest name. `--tags` keeps tests with any of the tags. Smoke tests run in every setting, `smoke` → `repeats` times each, before the rest, and may not be held out. The expected review load is each run's `sample` share (from the test, then the workflow, then 0.1), added up and rounded up; runs listed in `always`, such as failed ones, come on top.
 
-**What the report has so far.** `agenteval run` writes `report.md` into its results folder, and `agenteval report <results folder>` writes it again. It holds a summary per setting and split, then for each setting the checks (pass rate with its interval, errors, pass@k and pass^k) and the dimensions, each with its human agreement, marked `(unconfirmed)` until it is confirmed (8). Next come warnings (contaminated runs, files changed outside a run's folder), the five worst runs with every check's explanation and a link to the trace, and the run record. The other sections listed below follow as their data exists (#155).
+**The report.** `agenteval run` writes `report.md` into its results folder, and `agenteval report <results folder>` writes it again, for example after a review. `--baseline <results folder>` compares with an earlier run. A section is there only when its data is:
 
-**The report contains:** a summary per setting; results by dimension and group; dev and held-out side by side; comparison with a baseline run; cost and speed; judge–human agreement (unconfirmed metrics marked); coverage; control results; the held-out log; the run record; and failure examples, the worst runs with each check's explanation and a link to the trace (`agenteval replay`).
+| Section | Holds |
+| --- | --- |
+| Compared with … | With `--baseline`: each check before and after, as `agenteval compare` gives it |
+| Summary | Per setting: `all`, `critical`, `dev` and `held_out` side by side |
+| Groups | Per setting and group, when there is more than one group |
+| Checks | Per setting: each check's pass rate with its interval, errors, pass@k and pass^k, then each dimension, all with their human agreement, marked `(unconfirmed)` until confirmed (8) |
+| Coverage | How often each check failed, and which never did (9.4) |
+| Controls | Which control agents were caught, and by which checks (9.2) |
+| Cost and speed | Tokens, steps and seconds per run. Not money: runs record no prices |
+| Warnings | Contaminated runs, files changed outside a run's folder |
+| Failure examples | The five worst runs, with every check's explanation and a link to the trace |
+| Run record | Versions, commit and model (9.5) |
+| Human review, Reviewer agreement | How far review has got (8) |
+| Held-out log | Who ran held-out tests or opened their runs, and when (9.1) |
+
+Control and smoke runs appear only in their own sections and in the warnings.
 
 ---
 
@@ -1482,7 +1497,7 @@ require:
 | `agenteval plan <workflow>` | Shows runs and review load without running; takes the same options as `run` |
 | `agenteval run <workflow>` | Runs it; `--concurrency 4` runs four at once (default 1); `--tests`, `--tags`, `--vary agent.config.model=q8` narrow it; `--held-out` includes held-out tests |
 | `agenteval review <results>` | Review page: one run, each check in plain words |
-| `agenteval report <results>` | Builds the report |
+| `agenteval report <results>` | Builds the report; `--baseline <results>` compares it with an earlier run |
 | `agenteval compare <a> <b>` | Paired comparison of two result sets, with significance: each check's pass rate before and after, over the runs of the same test, repeat and setting (the setting is ignored when each set has only one), and `better`, `worse` or `no clear difference` at p < 0.05. An error counts as not passed; control and smoke runs are left out; `--judge <word>` adds a compare judge's win rate (6.16) |
 | `agenteval replay <results> <run>` | Steps through one run's trace, event by event, then its checks: Enter for the next event, `q` to stop, `--all` for everything at once. A trace file, as the report links to, works in place of both; without a run it lists them. Opening a held-out run is written to the held-out log |
 
