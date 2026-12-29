@@ -23,9 +23,10 @@ from agenteval.metrics.stats import (
         (0, 10, (0.0, 0.2775)),  # never 0..0, unlike the plain interval
         (10, 10, (0.7225, 1.0)),
         (50, 100, (0.4038, 0.5962)),
+        (1.5, 2, (0.1979, 0.9733)),  # a win and a tie, which is half a win
     ],
 )
-def test_wilson(passes: int, n: int, expected: tuple[float, float]) -> None:
+def test_wilson(passes: float, n: int, expected: tuple[float, float]) -> None:
     assert wilson_interval(passes, n) == pytest.approx(expected, abs=1e-4)
 
 

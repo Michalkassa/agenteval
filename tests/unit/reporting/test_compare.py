@@ -11,7 +11,8 @@ from typer.testing import CliRunner
 
 from agenteval.cli import app
 from agenteval.core.types import Run, RunRecord, Score, Test
-from agenteval.reporting.compare import compare
+from agenteval.metrics.win_rate import Tally, WinRate
+from agenteval.reporting.compare import compare, preference
 from agenteval.traces.store import ResultsStore
 
 HEADER = """\
@@ -103,3 +104,23 @@ def test_results_with_no_runs_in_common_are_an_error(tmp_path: Path) -> None:
     result = run_compare(a, b)
     assert (result.exit_code, result.stdout) == (1, "")
     assert "no test and repeat in both" in result.stderr
+
+
+def test_the_preferences_of_a_judge_are_a_markdown_table() -> None:
+    found = WinRate(
+        overall=Tally(name="every test", wins=3, ties=1, losses=0, errors=2),
+        tests=[
+            Tally(name="basic/leak", wins=3, ties=1, losses=0, errors=0),
+            Tally(name="basic/polite", wins=0, ties=0, losses=0, errors=2),
+        ],
+        only_a=0,
+        only_b=0,
+    )
+    assert preference("clearer", found) == (
+        "## Which answers does clearer prefer?\n\n"
+        "| Test | First wins | Ties | Second wins | Errors | Win rate of the first (95% CI) |\n"
+        "| --- | --- | --- | --- | --- | --- |\n"
+        "| **every test** | 3 | 1 | 0 | 2 | 88% (40%–99%) |\n"
+        "| basic/leak | 3 | 1 | 0 | 0 | 88% (40%–99%) |\n"
+        "| basic/polite | 0 | 0 | 0 | 2 | — |\n"
+    )
