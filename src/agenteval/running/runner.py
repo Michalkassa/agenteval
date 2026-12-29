@@ -22,12 +22,12 @@ MAX_TURNS = 100  # a user with no max_turns still ends somewhere
 
 
 def run_id(planned: PlannedRun) -> str:
-    """`suite/group/test#repeat`, with the setting and `@control` when there are any,
+    """`suite/group/test#repeat`, with the setting and `@control:<agent>` when there are any,
     so every planned run has its own id."""
     name = f"{planned.test.id}#{planned.repeat}"
     if planned.setting:
         name += "[" + ",".join(f"{k}={v}" for k, v in sorted(planned.setting.items())) + "]"
-    return name + ("@control" if planned.control else "")
+    return name + (f"@control:{planned.control}" if planned.control else "")
 
 
 def converse(
@@ -116,6 +116,7 @@ def run_one(
         trace=trace,
         initial_files=initial,
         initial_state=initial_state,
+        control=planned.control,
     )
     try:
         if was_reset:
