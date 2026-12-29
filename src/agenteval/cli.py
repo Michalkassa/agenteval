@@ -19,11 +19,6 @@ app = typer.Typer(help="agenteval: evaluate any AI agent.", no_args_is_help=True
 TEMPLATES = Path(__file__).parent / "templates"
 
 
-def _todo(command: str) -> None:
-    typer.echo(f"agenteval {command}: not implemented yet", err=True)
-    raise typer.Exit(2)
-
-
 def _parse_vary(values: list[str] | None) -> dict[str, Any]:
     """`--vary agent.config.model=q8` -> {"agent.config.model": "q8"}; values read as YAML."""
     from ruamel.yaml import YAML
@@ -332,7 +327,19 @@ def report(results: Path) -> None:
 @app.command()
 def compare(a: Path, b: Path) -> None:
     """Paired comparison of two result sets, with significance."""
-    _todo("compare")
+    from agenteval.metrics.stats import StatsError
+    from agenteval.reporting.compare import compare as build
+    from agenteval.traces.store import StoreError
+
+    for path in (a, b):
+        if not (_typed(path) / "runs.jsonl").is_file():
+            typer.echo(f"{path}: there is no results folder here.", err=True)
+            raise typer.Exit(1)
+    try:
+        typer.echo(build(_typed(a), _typed(b)), nl=False)
+    except (StatsError, StoreError, OSError) as e:
+        typer.echo(str(e), err=True)
+        raise typer.Exit(1) from None
 
 
 @app.command()

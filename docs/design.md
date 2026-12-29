@@ -1206,7 +1206,7 @@ Agents are not deterministic, so one run proves little.
 
 Repeat *i* of a test uses the same seed in every `vary` setting, so comparisons are paired.
 
-How they are computed: pass@k = 1 − C(n−c, k) / C(n, k) and pass^k = C(c, k) / C(n, k), from n runs with c passes, with k at most n. Rates get Wilson intervals, which stay sound at 0 or n passes. Other measures get a seeded percentile bootstrap of the mean. Paired comparisons use the exact McNemar test on the runs where the settings disagree. When judge and human always give the same single verdict, kappa is 1. A win rate is (wins + ties / 2) / pairs, with a Wilson interval.
+How they are computed: pass@k = 1 − C(n−c, k) / C(n, k) and pass^k = C(c, k) / C(n, k), from n runs with c passes, with k at most n. Rates get Wilson intervals, which stay sound at 0 or n passes. Other measures get a seeded percentile bootstrap of the mean. Paired comparisons use the exact McNemar test on the runs where the settings disagree, since pass or fail on the same test and seed comes in pairs; the p-values are adjusted for the number of checks by Holm's method. When judge and human always give the same single verdict, kappa is 1. A win rate is (wins + ties / 2) / pairs, with a Wilson interval.
 
 **Across runs.** Metrics are computed per setting and leave out control runs. Each check, and the splits `all` (runs that passed), `critical` (runs whose critical checks all passed), `dev` and `held_out`, gets `runs`, `passes`, `errors`, `pass_rate` with `ci_lower` and `ci_upper`, `pass_at_1`, `pass_at_k`, `pass_all_k` and `k`. An error counts against the pass rate, since it is never a pass. pass@1 gives every test the same weight, and k is the fewest runs any test has (normally `repeats`). A dimension's `score` is the mean of its checks' pass rates, weighted by `weight`, with checks without a `dimension` under `unassigned`. A weight of 0 counts for nothing.
 
@@ -1463,7 +1463,7 @@ require:
 | `agenteval run <workflow>` | Runs it; `--concurrency 4` runs four at once (default 1); `--tests`, `--tags`, `--vary agent.config.model=q8` narrow it; `--held-out` includes held-out tests |
 | `agenteval review <results>` | Review page: one run, each check in plain words |
 | `agenteval report <results>` | Builds the report |
-| `agenteval compare <a> <b>` | Paired comparison of two result sets, with significance; `--judge <word>` adds a compare judge's win rate (6.16) |
+| `agenteval compare <a> <b>` | Paired comparison of two result sets, with significance: each check's pass rate before and after, over the runs of the same test, repeat and setting (the setting is ignored when each set has only one), and `better`, `worse` or `no clear difference` at p < 0.05. An error counts as not passed; control and smoke runs are left out; `--judge <word>` adds a compare judge's win rate (6.16) |
 | `agenteval replay <results> <run>` | Steps through one run's trace, event by event, then its checks: Enter for the next event, `q` to stop, `--all` for everything at once. A trace file, as the report links to, works in place of both; without a run it lists them. Opening a held-out run is written to the held-out log |
 
 Every command finds the project folder the same way: `--project`, or the nearest `agenteval.yaml` from the folder it runs in upward (or in `eval/` below it), or, when run as `python eval/agenteval`, the folder holding that copy (4.3). Results go to the project's `results` folder.
