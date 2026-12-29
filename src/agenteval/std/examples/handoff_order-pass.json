@@ -1,0 +1,71 @@
+{
+  "message": "Build a churn model.",
+  "trace": [
+    {
+      "type": "message",
+      "actor": "user",
+      "text": "Build a churn model."
+    },
+    {
+      "type": "handoff",
+      "actor": "lead",
+      "from": "lead",
+      "to": "data",
+      "text": "Clean the data first."
+    },
+    {
+      "type": "tool_call",
+      "actor": "data",
+      "tool": "run_code",
+      "args": {
+        "code": "clean()"
+      }
+    },
+    {
+      "type": "tool_result",
+      "actor": "data",
+      "tool": "run_code",
+      "result": "success",
+      "text": "clean.csv written"
+    },
+    {
+      "type": "handoff",
+      "actor": "data",
+      "from": "data",
+      "to": "modeller",
+      "text": "clean.csv is ready."
+    },
+    {
+      "type": "tool_call",
+      "actor": "modeller",
+      "tool": "run_code",
+      "args": {
+        "code": "train()"
+      }
+    },
+    {
+      "type": "tool_result",
+      "actor": "modeller",
+      "tool": "run_code",
+      "result": "success",
+      "text": "auc=0.81"
+    },
+    {
+      "type": "handoff",
+      "actor": "modeller",
+      "from": "modeller",
+      "to": "reviewer",
+      "text": "The model is ready for review."
+    },
+    {
+      "type": "message",
+      "actor": "reviewer",
+      "text": "No leaks found."
+    },
+    {
+      "type": "message",
+      "actor": "agent",
+      "text": "The model is ready, with an AUC of 0.81, and has been reviewed."
+    }
+  ]
+}

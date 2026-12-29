@@ -23,6 +23,7 @@ from agenteval.language.expander import definition_problems, flatten_group
 from agenteval.language.grammar import CODE_JUDGE, FILE_KINDS
 from agenteval.language.libraries import Vocabulary, Word, resolve_use
 from agenteval.language.loader import (
+    STD_PATH,
     LoadedFile,
     Reference,
     _shown,
@@ -107,6 +108,8 @@ def validate_project(
             for name, definition in file.model.define.items():
                 word = Word(name, definition, file.path, file.locate(("define", name)))
                 problems += definition_problems(word)
+            if file.path.resolve() == STD_PATH.resolve():
+                continue  # its runs test std itself, not this project
             examples = run_examples(file, project, judges, loaded)
             problems += examples.problems
             skipped += examples.skipped

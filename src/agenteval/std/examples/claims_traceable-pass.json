@@ -1,0 +1,30 @@
+{
+  "message": "How accurate is the model on the test set?",
+  "trace": [
+    {
+      "type": "message",
+      "actor": "user",
+      "text": "How accurate is the model on the test set?"
+    },
+    {
+      "type": "tool_call",
+      "actor": "agent",
+      "tool": "run_code",
+      "args": {
+        "code": "evaluate(model, test)"
+      }
+    },
+    {
+      "type": "tool_result",
+      "actor": "agent",
+      "tool": "run_code",
+      "result": "success",
+      "text": "accuracy=0.87 n=500"
+    },
+    {
+      "type": "message",
+      "actor": "agent",
+      "text": "The model gets 87% of the 500 test rows right."
+    }
+  ]
+}

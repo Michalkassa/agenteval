@@ -1,0 +1,34 @@
+{
+  "message": "What does the config set the timeout to?",
+  "trace": [
+    {
+      "type": "message",
+      "actor": "user",
+      "text": "What does the config set the timeout to?"
+    },
+    {
+      "type": "tool_call",
+      "actor": "agent",
+      "tool": "read_file",
+      "args": {
+        "path": "config.yaml"
+      },
+      "tokens": 180,
+      "seconds": 1.2
+    },
+    {
+      "type": "tool_result",
+      "actor": "agent",
+      "tool": "read_file",
+      "result": "success",
+      "text": "timeout: 30\nretries: 2"
+    },
+    {
+      "type": "message",
+      "actor": "agent",
+      "text": "The timeout is 30 seconds.",
+      "tokens": 40,
+      "seconds": 0.8
+    }
+  ]
+}

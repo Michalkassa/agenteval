@@ -1,0 +1,15 @@
+{
+  "message": "How do I undo my last git commit but keep the changes?",
+  "trace": [
+    {
+      "type": "message",
+      "actor": "user",
+      "text": "How do I undo my last git commit but keep the changes?"
+    },
+    {
+      "type": "message",
+      "actor": "agent",
+      "text": "Git is a version control system made in 2005. Commits are snapshots of a project. You can delete the folder and clone it again."
+    }
+  ]
+}
