@@ -1,14 +1,15 @@
 """Markdown report (design 10).
 
-From one results folder: a summary per setting, then per setting the checks and
-dimensions, warnings (contaminated runs, files changed outside a run's folder), the
-worst runs with every check's explanation, and the run record; then where human review
-stands and how far reviewers agree. Baseline comparison, cost, judge agreement, coverage,
-controls and the held-out log come later (#155).
+From one results folder: a summary per setting; per setting the checks and dimensions,
+each with its judge-human agreement, marked until confirmed; warnings (contaminated runs,
+files changed outside a run's folder); the worst runs with every check's explanation; and
+the run record. Then where human review stands and how far reviewers agree. Baseline
+comparison, cost, coverage, controls and the held-out log come later (#155).
 """
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -37,18 +38,18 @@ def build(
     out = out or results / REPORT
     store = ResultsStore(results)
     runs = store.load_runs()
-    text = render(results.name, runs)
+    verdicts = load(results)
+    text = render(results.name, runs, verdicts)
     if runs:
-        verdicts = load(results)
         text += _review(runs, verdicts, store.made(), now or datetime.now(UTC))
     out.write_text(text, encoding="utf-8")
     return out
 
 
-def render(title: str, runs: list[Run]) -> str:
+def render(title: str, runs: list[Run], verdicts: Iterable[Verdict] = ()) -> str:
     if not runs:
         return f"# {title}\n\nNo runs were saved.\n"
-    metrics = compute(runs)
+    metrics = compute(runs, verdicts)
     lines = [
         f"# {title}",
         "",
@@ -73,18 +74,22 @@ def render(title: str, runs: list[Run]) -> str:
             "",
             f"## Checks: {setting}",
             "",
-            "| Check | Pass rate (95% CI) | Errors | pass@k | pass^k |",
-            "| --- | --- | --- | --- | --- |",
+            "| Check | Pass rate (95% CI) | Errors | pass@k | pass^k | Human agreement |",
+            "| --- | --- | --- | --- | --- | --- |",
         ]
         for name, r in found["checks"].items():
             k = r["k"]
             lines.append(
-                f"| {name} | {_rate(r)} | {r['errors']} | {_pct(r['pass_at_k'])} (k={k}) | {_pct(r['pass_all_k'])} (k={k}) |"
+                f"| {name} | {_rate(r)} | {r['errors']} | {_pct(r['pass_at_k'])} (k={k}) | {_pct(r['pass_all_k'])} (k={k}) | {_agreement(r)} |"
             )
-        lines += ["", "| Dimension | Score | Checks |", "| --- | --- | --- |"]
+        lines += [
+            "",
+            "| Dimension | Score | Checks | Human agreement |",
+            "| --- | --- | --- | --- |",
+        ]
         for name, d in found["dimensions"].items():
             score = "—" if d["score"] is None else _pct(d["score"])
-            lines.append(f"| {name} | {score} | {d['checks']} |")
+            lines.append(f"| {name} | {score} | {d['checks']} | {_agreement(d)} |")
     lines += _warnings(runs) + _worst(runs) + _record(runs)
     return "\n".join(lines) + "\n"
 
@@ -173,6 +178,13 @@ def _record(runs: list[Run]) -> list[str]:
 
 def _rate(r: dict[str, Any]) -> str:
     return f"{_pct(r['pass_rate'])} ({_pct(r['ci_lower'])}–{_pct(r['ci_upper'])})"
+
+
+def _agreement(found: dict[str, Any]) -> str:
+    """Kappa against the reviewers, marked until the metric is confirmed (design 8)."""
+    kappa = found["human_agreement"]
+    shown = "—" if kappa is None else f"{kappa:.2f}"
+    return shown if found["confirmed"] else f"{shown} (unconfirmed)"
 
 
 def _pct(value: float) -> str:
