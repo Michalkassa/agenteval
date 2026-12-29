@@ -1,0 +1,4 @@
+# Gives the task and says nothing more: the run ends when the agent has answered.
+user: one-message
+type: scripted
+max_turns: 1

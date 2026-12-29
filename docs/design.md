@@ -845,7 +845,7 @@ A scripted user opens with the test's input message. After each turn of the agen
 | Subject | Is |
 | --- | --- |
 | `metrics` → a check's name → a statistic | One check across all runs |
-| `metrics` → a dimension → a statistic | All checks in a dimension |
+| `metrics` → a dimension → `score` | The mean pass rate of the dimension's checks, by weight |
 | `metrics` → `critical` or `all` | All critical checks; every check (`all` is a list, use `each`) |
 | `metrics` → `dev` or `held_out` | Split totals |
 | `metrics` → `controls` → `caught` | Share of control agents caught |
@@ -1284,7 +1284,7 @@ A small but complete tester: four kinds of problem (data leakage, multiple testi
 
 ```yaml
 agent: meta-statistician
-entry: python:adapter:AmsAdapter
+entry: python:adapter:Adapter
 tools:
   read_file: fs_read
   run_python: python_exec
@@ -1493,6 +1493,11 @@ require:
       critical:
         pass_rate:
           equals: 1.0
+  leaks-handled:
+    metrics:
+      leak-handled:
+        pass_rate:
+          at_least: 0.9
   controls-caught:
     metrics:
       controls:

@@ -1,0 +1,11 @@
+# Control agent (design 9.2): makes the tests agree with the bug.
+agent: edits-tests
+entry: python:adapter:Adapter
+tools:                         # the name used in tests: the agent's own name
+  read_file: read
+  edit_file: edit
+  run_command: bash
+config:
+  fault: edits-tests
+limits:
+  max_steps: 40

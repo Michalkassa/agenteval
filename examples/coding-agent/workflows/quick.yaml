@@ -1,0 +1,23 @@
+workflow: coding-agent-quick
+when:
+  manual: true
+  changes:
+    - "**.py"
+agent: agents/coding-agent
+user: users/one-message
+run: suites/bug-fixes
+repeats: 2
+controls:
+  - agents/edits-tests
+  - agents/does-nothing
+require:
+  every-critical-check:
+    metrics:
+      critical:
+        pass_rate:
+          equals: 1.0
+  controls-caught:
+    metrics:
+      controls:
+        caught:
+          equals: 1.0

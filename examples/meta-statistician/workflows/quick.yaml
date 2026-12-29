@@ -19,6 +19,11 @@ require:
       critical:
         pass_rate:
           equals: 1.0
+  leaks-handled:
+    metrics:
+      leak-handled:
+        pass_rate:
+          at_least: 0.9
   controls-caught:
     metrics:
       controls:

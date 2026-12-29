@@ -1,0 +1,5 @@
+project: meta-statistician
+agent_root: .                  # the stand-in agent lives here too; usually this is `..`
+results: results
+judge:                         # decides the judge checks (design 6.16)
+  model: llama3.1:8b           # never the agent's own model

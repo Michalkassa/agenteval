@@ -1,0 +1,8 @@
+agent: coding-agent
+entry: python:adapter:Adapter
+tools:                         # the name used in tests: the agent's own name
+  read_file: read
+  edit_file: edit
+  run_command: bash
+limits:
+  max_steps: 40

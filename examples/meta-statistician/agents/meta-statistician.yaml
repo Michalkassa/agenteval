@@ -1,5 +1,5 @@
 agent: meta-statistician
-entry: python:d2.runner:AmsAdapter
+entry: python:adapter:Adapter
 tools:
   read_file: fs_read
   run_python: python_exec
