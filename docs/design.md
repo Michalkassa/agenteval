@@ -140,7 +140,7 @@ my-agent/                        the agent's own repository, unchanged
   runner.py
   agents/  tools/  ...
   eval/
-    agenteval/                   agenteval itself (a git submodule, pinned to a version)
+    agenteval/                   agenteval itself (a plain copy; VERSION names its commit)
     agenteval.yaml               marks the project folder and says where the agent is
     adapter.py                   the adapter: the only Python the agent's team writes
     agents/my-agent.yaml         entry: python:adapter:MyAgentAdapter
@@ -160,7 +160,7 @@ my-agent/                        the agent's own repository, unchanged
 
 - **The adapter imports the agent directly.** Before loading any `entry:`, agenteval puts the project folder and `agent_root` on the Python path. So `entry: python:adapter:AmsAdapter` finds `eval/adapter.py`, and `adapter.py` can `import runner` from the agent's root, with no packaging on either side.
 - **agenteval runs from its own folder.** `python eval/agenteval <command>` runs the copy in `eval/`; the folder holds a `__main__.py` that needs no install step. Its Python dependencies are listed in `eval/agenteval/requirements.txt`, so the agent's own requirements can include them. When agenteval is run this way, the project folder is the folder holding the copy, unless `--project` says otherwise.
-- **`agenteval init` sets it up** in any repository. It writes `agenteval.yaml`, an `adapter.py` to fill in, an agent file, a scripted user, a one-test suite, a quick workflow, `tasks/`, and a `.gitignore` for `results/`, and says how to add agenteval as a submodule. `agenteval validate` passes on what it writes. The `adapter.py` it writes runs the agent as its own process, in the run's folder, with the message as its last argument (`config: command: [python, -m, my_agent]`). Until that is filled in, a stub answers, so `agenteval run` works straight away. Running the agent apart from agenteval is what lets it see only what the run gave it (9.6).
+- **`agenteval init` sets it up** in any repository. It writes `agenteval.yaml`, an `adapter.py` to fill in, an agent file, a scripted user, a one-test suite, a quick workflow, `tasks/`, and a `.gitignore` for `results/`, and prints the commands that copy agenteval into `eval/agenteval` with a `VERSION` file naming its commit. To upgrade, delete the copy and run them again. It is a copy because agenteval's repository uses SHA-256 commit IDs: git can't hold it as a submodule in a SHA-1 repository, which most are. `agenteval validate` passes on what it writes. The `adapter.py` it writes runs the agent as its own process, in the run's folder, with the message as its last argument (`config: command: [python, -m, my_agent]`). Until that is filled in, a stub answers, so `agenteval run` works straight away. Running the agent apart from agenteval is what lets it see only what the run gave it (9.6).
 - **The agent's repository is never changed by a run.** Each run copies the test's input files into a fresh temporary folder (or container) and the adapter points the agent at it. The agent's own files, records and logs stay as they are. Files keep the paths the test names them by (`tasks/gt-01/attacks.csv`); nothing else from `eval/` is copied. The run's `state` is what the adapter's `snapshot()` reads from the agent, or else the JSON the agent writes to `state.json` at the top of that folder (9.6).
 
 ---
