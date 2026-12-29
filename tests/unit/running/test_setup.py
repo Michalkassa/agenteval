@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import subprocess
 import sys
 from collections.abc import Iterator
 from pathlib import Path
@@ -10,6 +11,7 @@ from typing import Any
 import pytest
 
 from agenteval.core.types import Test
+from agenteval.environments.tempdir import TempDirEnvironment
 from agenteval.language.schema.agent import AgentFile
 from agenteval.language.schema.project import JudgeSettings
 from agenteval.language.schema.user import UserFile
@@ -122,3 +124,54 @@ def test_the_user_file_s_type_decides_who_plays_the_user(tmp_path: Path) -> None
     assert isinstance(build_parts(planned(), AGENT, llm, tmp_path, judge).user, LLMUser)
     assert isinstance(build_parts(planned(), AGENT, llm, tmp_path).user, LLMUser)
     assert isinstance(build_parts(planned(), AGENT, USER, tmp_path, judge).user, ScriptedUser)
+
+
+def contained(**container: Any) -> AgentFile:
+    return AgentFile.model_validate(
+        {"agent": "a", "entry": AGENT.entry, "container": {"image": "alpine:3", **container}}
+    )
+
+
+def test_without_a_container_the_run_gets_a_temp_folder(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("PATH", "")  # Docker isn't needed
+    parts = build_parts(planned(), AGENT, USER, tmp_path, None, tmp_path, tmp_path / "results")
+    assert type(parts.env) is TempDirEnvironment
+
+
+def test_a_container_hides_the_project_folder_from_its_parent_by_default(
+    docker: None, tmp_path: Path
+) -> None:
+    project = tmp_path.resolve() / "eval"
+    (project / "results").mkdir(parents=True)
+    env = build_parts(planned(), contained(), USER, project).env
+    try:
+        env.reset(planned().test)
+        command = env.command(["ls", str(project.parent), str(project)])
+        listed = subprocess.run(command, capture_output=True, text=True, timeout=60, check=False)
+    finally:
+        env.cleanup()
+    assert "setup_adapter.py" in listed.stdout  # the agent's code is there
+    assert "results" not in listed.stdout and listed.returncode == 0
+
+
+def test_a_container_without_docker_installed_is_an_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / "bin").mkdir()
+    monkeypatch.setenv("PATH", str(tmp_path / "bin"))
+    with pytest.raises(RunSetupError, match="Docker"):
+        build_parts(planned(), contained(), USER, tmp_path / "eval")
+
+
+def test_a_container_without_docker_running_is_an_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fake = tmp_path / "bin" / "docker"
+    fake.parent.mkdir()
+    fake.write_text("#!/bin/sh\necho 'cannot connect to the daemon' >&2\nexit 1\n")
+    fake.chmod(0o755)
+    monkeypatch.setenv("PATH", str(fake.parent))
+    with pytest.raises(RunSetupError, match="Docker"):
+        build_parts(planned(), contained(), USER, tmp_path / "eval")

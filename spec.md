@@ -49,14 +49,13 @@ What is built and what is left, by version. `[x]` is done, `[ ]` is still to do,
 | v0.1 | The test language | Done |
 | v0.2 | Running tests | Done |
 | v0.3 | Your own words and judges | Done |
-| v0.4 | Trust: review, controls, held-out tests | One item left: the container that hides `eval/` (#144) |
+| v0.4 | Trust: review, controls, held-out tests | Done |
 | v0.5 | Workflows, rules and comparing runs | Done |
-| v1.0 | Ready for a team | Two items left: Docker environment (#37), releases (#82) |
+| v1.0 | Ready for a team | One item left: releases (#82) |
 | After v1.0 | First real agent: the Meta-Statistician (D2) | Waits for v1.0 |
 
 ### To do, in order
 
-- [ ] **Containers** (#144, #37). Run the agent in a container that cannot see `eval/`, with the run's folder as the only writable place. Done when a tool that opens `../eval/suites/basic.yaml` finds nothing, and the examples give the same results as in a temporary folder. Needs Docker running. `environments/docker.py` is a stub.
 - [ ] **Releases** (#82). Versions, a changelog and publishing to PyPI. Done when `pip install agenteval` installs a working command. The version is `0.0.1`.
 - [ ] **Meta-Statistician in D2** (#115). An `eval/` folder, adapter and suites for GT-01 to GT-06 in the D2 repository, not here. Only after v1.0.
 - [ ] **The Meta-Statistician's tool calls and state** (#201). Once that agent has tools.
@@ -134,6 +133,7 @@ What is built and what is left, by version. `[x]` is done, `[ ]` is still to do,
 - [x] `agenteval replay` (#75)
 - [x] Report sections: baseline, groups, controls, cost, held-out log (#155)
 - [x] Report as one HTML file that opens offline (#74)
+- [x] A container that hides `eval/` from the agent (#144)
 
 **v0.5, workflows**
 
@@ -149,6 +149,7 @@ What is built and what is left, by version. `[x]` is done, `[ ]` is still to do,
 - [x] `agenteval ci` for GitHub Actions (#79)
 - [x] Three runnable examples (#80)
 - [x] User guide (#81)
+- [x] Each run in a fresh Docker container (#37)
 
 ---
 
@@ -917,6 +918,7 @@ Every named check gets a score: pass, fail or error, a value and an explanation 
 | `entry` | The Python adapter, `python:module:Class` |
 | `tools` | Test-side tool names mapped to the agent's own names, so tests stay portable |
 | `config` | Handed to the adapter; `vary` can override any of it |
+| `container` | Runs the agent in a Docker container that can't see its tests: `image`, `network` (default false), `env` (9.6) |
 | `limits` | `max_steps`, `max_tokens`, `max_seconds` |
 
 ```yaml
@@ -1343,8 +1345,24 @@ An agent that can find its tests or past results can pass without the skill bein
 | A warning when a run changes files outside its folder | Memory carrying over between runs | Done |
 | File tools refuse paths outside the run's folder (`wrap_tool(..., workdir=env.workdir)`, 5.1) | Reading `eval/` through tools | Done |
 | `state` read by the adapter, not from a file the agent writes | Faked evidence | Done |
-| A container that mounts an empty folder over `eval/` | Everything above, for agents that run code | Planned |
+| A container that shows `eval/` as empty (`container:` in the agent file) | Everything above, for agents that run code | Done |
 | A new adapter, and agent, for every run; starting one still in a run is refused | Memory held by the agent's process carrying over | Done |
+
+**Containers.** For an agent that runs code, only a container is a real boundary. Add one to the agent file:
+
+```yaml
+container:
+  image: python:3.13-slim     # with everything the agent needs
+  network: true               # default false; true to reach a model server
+  env:                        # variables of this machine it may see, by name
+    - OPENAI_API_KEY
+```
+
+Each run gets a fresh container, removed afterwards. It sees the agent's code, read-only, and the run's folder, both at the paths they have on this machine. `eval/`, the results and `.git` look empty: the tests could be read from any of them. Only the run's folder keeps what is written; `/tmp` and `/dev/shm` go with the container. A model server on this machine is at `host.docker.internal`.
+
+The adapter must start the agent with `env.command([...])`, which gives the same command back when there is no container, so one adapter does for both. An adapter that imports the agent runs it inside agenteval, where nothing is hidden; then `run` prints a warning. `agent_root` must not be the eval folder itself. Code judges and the adapter still run on this machine.
+
+A link that the agent leaves in its folder, pointing out of it, is never followed.
 
 **Canaries.** `agenteval init` puts a random `canary:` in `agenteval.yaml` and in a comment at the top of each suite, and the results store writes it into every results file. None of those reach the run's folder. After each run, the trace (messages, tool arguments, tool results) and the final files are searched for it. A run where it turns up is **contaminated**: every score becomes an error, `contaminated: the agent read the tests or results (canary found in event 3)`. Reading a suite file is enough; the agent need not repeat it. Keep the comment in every suite you write.
 
@@ -1732,7 +1750,7 @@ There is also one schema per kind (`group.schema.json`, `workflow.schema.json`, 
 | Evaluator | A tree-walking evaluator over expanded checks; subjects resolved against the run record; three outcomes (pass, fail, error) |
 | Judge service | The prompt from one fixed layout; one call per judge check, two for a compare judge (both orders), to an OpenAI-compatible `chat/completions` endpoint through the standard library, temperature 0; a JSON reply with the reason before the verdict; cache by a hash of (prompt, model); a fake model in tests, never the network |
 | Planner and scheduler | Cartesian product of tests × vary × repeats (+ controls); asyncio with a concurrency limit |
-| Environments | Temporary folders first, then Docker containers |
+| Environments | A temporary folder, or a Docker container through the `docker` command |
 | Adapters | One base class plus helpers for wrapping tools; MCP proxy later |
 | Results store | JSON lines on disk per run, never overwritten; traces as separate files |
 | Review service | A small local web page; verdicts stored next to results |
@@ -1886,7 +1904,7 @@ class Adapter(BaseAdapter):
 
 | Your agent | Do this | Example |
 | --- | --- | --- |
-| Is a command | Run it in `env.workdir` and read what it prints | `examples/coding-agent` |
+| Is a command | Run `env.command([...])` in `env.workdir` and read what it prints | `examples/coding-agent` |
 | Is a function or a chat API | Call it, keeping the conversation in the adapter | `examples/chat-assistant` |
 | Keeps a log | Turn each entry into a step; `steps_from_openai_messages` reads chat-style logs | `examples/meta-statistician` |
 | Has Python functions as tools | Wrap them with `wrap_tool`, so that every call is recorded | section 5.1 |
@@ -1894,6 +1912,7 @@ class Adapter(BaseAdapter):
 - **Report tools, or checks can't see them.** The agent file's `tools:` maps the name your tests use to the agent's own (`read_file: fs_read`).
 - **Ask for approval** by yielding `Step("approval_request", "agent", text=...)` and returning. The user's answer arrives as the next message, `approve` or `refuse`.
 - **Expose state** with a `snapshot()` method that returns a map. Checks read it as `state`.
+- **Agents that run code** belong in a container: add `container:` to the agent file (9.6).
 - **Start fresh.** Each run gets its own adapter and folder. Keep nothing between runs.
 
 ### 19.3 Write a test

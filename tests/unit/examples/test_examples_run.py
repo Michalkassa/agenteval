@@ -204,3 +204,19 @@ def test_no_example_mentions_the_d2_runner() -> None:
     assert [
         str(path.relative_to(EXAMPLES)) for path in files if b"d2.runner" in path.read_bytes()
     ] == []
+
+
+def test_the_coding_agent_behaves_the_same_in_a_container(docker: None, copy: Copy) -> None:
+    project = copy("coding-agent")
+    assert (project / "agent" / "stub_agent.py").is_file()
+    decided = r"(pass|fail|error|skip|caught|missed|warning) "
+    printed = []
+    for container in ({}, {"container": {"image": "python:3.13-slim"}}):
+        for agent in (project / "agents").glob("*.yaml"):
+            edit(agent, lambda _, settings=container: settings)  # type: ignore[misc]
+        code, lines = agenteval(project, "run", QUICK)
+        assert code == 0, "\n".join(lines)
+        printed.append([line for line in lines if re.match(decided, line)])
+    assert printed[0] == printed[1]
+    assert [line for line in printed[0] if line.startswith("warning")] == []
+    assert len([line for line in printed[0] if line.startswith("caught ")]) == 2

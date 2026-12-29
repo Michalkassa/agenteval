@@ -17,7 +17,6 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "pytest-cov>=5", "ruff>=0.5", "mypy>=1.10", "types-jsonschema"]
-docker = ["docker>=7"]
 
 [project.scripts]
 agenteval = "agenteval.cli:app"

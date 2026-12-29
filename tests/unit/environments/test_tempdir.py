@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import tempfile
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
@@ -109,3 +110,59 @@ def test_the_folder_name_does_not_say_it_is_a_test(project: Path) -> None:
     assert env.workdir.name.startswith("run-")
     for name in (env.workdir.name, *env.read_files()):
         assert "agenteval" not in name.lower() and "test" not in name.lower()
+
+
+def test_a_command_is_run_as_it_is(project: Path) -> None:
+    env = TempDirEnvironment(project)
+    env.reset(a_test())
+    assert env.command(["python3", "-m", "my_agent", "it's $HOME"]) == [
+        "python3",
+        "-m",
+        "my_agent",
+        "it's $HOME",
+    ]
+    env.cleanup()
+
+
+@pytest.fixture
+def run_folder(project: Path) -> Iterator[tuple[TempDirEnvironment, Path]]:
+    env = TempDirEnvironment(project)
+    env.reset(a_test())
+    assert env.workdir is not None
+    yield env, env.workdir
+    env.cleanup()
+
+
+def test_links_out_of_the_folder_are_left_out_of_the_files(
+    project: Path, run_folder: tuple[TempDirEnvironment, Path]
+) -> None:
+    env, folder = run_folder
+    (folder / "report.md").write_text("done")
+    (folder / "inside").symlink_to("report.md")
+    (folder / "inside-absolute").symlink_to(folder / "report.md")
+    (folder / "outside").symlink_to(project / "suites" / "secret-answers.yaml")
+    (folder / "outside-folder").symlink_to(project / "suites")
+    (folder / "loop").symlink_to("loop")
+    assert env.read_files() == {
+        "report.md": b"done",
+        "inside": b"done",
+        "inside-absolute": b"done",
+    }
+
+
+def test_a_state_file_that_links_out_of_the_folder_is_no_state(
+    project: Path, run_folder: tuple[TempDirEnvironment, Path]
+) -> None:
+    env, folder = run_folder
+    (project / "state.json").write_text('{"stolen": true}')
+    (folder / "state.json").symlink_to(project / "state.json")
+    assert env.snapshot() == {}
+
+
+def test_a_state_file_that_links_inside_the_folder_is_read(
+    run_folder: tuple[TempDirEnvironment, Path],
+) -> None:
+    env, folder = run_folder
+    (folder / "real.json").write_text('{"n": 1}')
+    (folder / "state.json").symlink_to("real.json")
+    assert env.snapshot() == {"n": 1}
