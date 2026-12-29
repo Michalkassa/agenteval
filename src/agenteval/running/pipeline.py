@@ -154,6 +154,8 @@ def run_workflow(path: Path, options: RunOptions, echo: Echo = print) -> int:
         if prefix and not all(o is True for o in outcomes):
             echo("A smoke run did not pass, so the other runs were not started.")
             return 1
+        if prefix:
+            outcomes = []  # the totals are of the full run
     counts = [outcomes.count(o) for o in (True, False, None)]
     echo(
         f"{len(outcomes)} run{'' if len(outcomes) == 1 else 's'}: {counts[0]} passed, {counts[1]} failed, {counts[2]} errors."

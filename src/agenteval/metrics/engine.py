@@ -78,7 +78,8 @@ class Metrics:
 
 def compute(runs: list[Run], verdicts: Iterable[Verdict] = ()) -> Metrics:
     """Metrics for every setting in `runs`. Control runs count only towards `controls`
-    and `coverage`."""
+    and `coverage`, and smoke runs towards nothing."""
+    runs = [run for run in runs if not run.is_smoke]
     grouped: dict[str, list[Run]] = defaultdict(list)
     for run in runs:
         if not run.is_control:

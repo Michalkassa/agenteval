@@ -41,7 +41,7 @@ class ControlResult:
 def coverage(runs: list[Run]) -> list[CoverageRow]:
     """One row per check, in the order first seen."""
     rows: dict[str, CoverageRow] = {}
-    for run in runs:
+    for run in (run for run in runs if not run.is_smoke):
         for score in run.scores:
             row = rows.setdefault(score.check, CoverageRow(score.check))
             if run.is_control:

@@ -73,8 +73,7 @@ def compare_runs(a: list[Run], b: list[Run]) -> Comparison:
 
 
 def _compared(runs: list[Run]) -> list[Run]:
-    # A smoke run repeats a test of the main stage; its id is that run's id after `smoke/`.
-    return [run for run in runs if not run.is_control and run.id.startswith(run.test.id)]
+    return [run for run in runs if not run.is_control and not run.is_smoke]
 
 
 def _keyed(runs: list[Run], by_setting: bool) -> dict[Key, Run]:

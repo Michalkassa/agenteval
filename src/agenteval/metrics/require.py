@@ -85,7 +85,7 @@ def _usage(runs: list[Run], setting: str) -> dict[str, Any]:
     used = [
         usage(Share(run))
         for run in runs
-        if not run.is_control and setting_name(run.setting) == setting
+        if not run.is_control and not run.is_smoke and setting_name(run.setting) == setting
     ]
     means: dict[str, Any] = {name: sum(u[name] for u in used) / len(used) for name in MEASURED}
     return {**means, "cost": Missing("usage → cost")}
