@@ -438,7 +438,7 @@ Anyone can add agenteval to their agent's repository with one command.
 
 **3. Running the agent**
 
-- [x] 3.1 A folder in the agent's repository (#112–#114, #117, #118, #196, #197)
+- [x] 3.1 A folder in the agent's repository (#112–#114, #117, #118, #196, #197, #246)
 - [x] 3.2 Adapters (#31, #32, #35, #36, #145, #146, #148, #239)
 - [x] 3.3 Users (#50, #51, #239)
 - [x] 3.4 Runs (#34, #40–#47, #130, #136, #147)

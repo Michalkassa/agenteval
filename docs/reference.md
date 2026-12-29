@@ -170,7 +170,7 @@ my-agent/                        the agent's own repository, unchanged
 
 - **The adapter imports the agent directly.** Before loading any `entry:`, agenteval puts the project folder and `agent_root` on the Python path. So `entry: python:adapter:AmsAdapter` finds `eval/adapter.py`, and `adapter.py` can `import runner` from the agent's root, with no packaging on either side.
 - **agenteval runs from its own folder.** `python eval/agenteval <command>` runs the copy in `eval/`; the folder holds a `__main__.py` that needs no install step. Its Python dependencies are listed in `eval/agenteval/requirements.txt`, so the agent's own requirements can include them. When agenteval is run this way, the project folder is the folder holding the copy, unless `--project` says otherwise.
-- **`agenteval init` sets it up** in any repository. It writes `agenteval.yaml`, an `adapter.py` to fill in, an agent file, a scripted user, a one-test suite, a quick workflow, `tasks/`, and a `.gitignore` for `results/`, and prints the commands that build agenteval into `eval/agenteval`. It is a copy because agenteval's repository uses SHA-256 commit IDs: git can't hold it as a submodule in a SHA-1 repository, which most are. `agenteval validate` passes on what it writes. The `adapter.py` it writes runs the agent as its own process, in the run's folder, with the message as its last argument (`config: command: [python, -m, my_agent]`). Until that is filled in, a stub answers, so `agenteval run` works straight away. Running the agent apart from agenteval is what lets it see only what the run gave it (9.6).
+- **`agenteval init` sets it up** in any repository. It writes `agenteval.yaml`, an `adapter.py` to fill in, an agent file, a scripted user, a one-test suite, a quick workflow, `tasks/`, and a `.gitignore` for `results/`, and prints the commands that build agenteval into `eval/agenteval`. It is a copy because agenteval's repository uses SHA-256 commit IDs: git can't hold it as a submodule in a SHA-1 repository, which most are. `agenteval validate` passes on what it writes. The `adapter.py` it writes runs the agent as its own process, in the run's folder, with the message as its last argument (`command:` under `config:` in the agent file, where `AGENT_ROOT` stands for the agent's repository). Until that is filled in, a stub answers, so `agenteval run` works straight away. Running the agent apart from agenteval is what lets it see only what the run gave it (9.6).
 - **agenteval is developed in its own repository, and only a built copy goes into the agent's.** From a checkout of agenteval, `python scripts/build.py <eval folder>` writes `agenteval/` there with `__main__.py`, `requirements.txt`, `LICENSE`, `src/agenteval/` and a `VERSION` file, and leaves out agenteval's own tests, examples, docs and history. `VERSION` holds the version and the commit, and says when there were uncommitted changes. Commit the copy, but never edit it: change agenteval in its own repository and build again. To upgrade, pull and run the same command. It replaces the whole copy and nothing else in `eval/`, and refuses to replace a folder that isn't a copy of agenteval.
 - **The agent's repository is never changed by a run.** Each run copies the test's input files into a fresh temporary folder (or container) and the adapter points the agent at it. The agent's own files, records and logs stay as they are. Files keep the paths the test names them by (`tasks/gt-01/attacks.csv`); nothing else from `eval/` is copied. The run's `state` is what the adapter's `snapshot()` reads from the agent, or else the JSON the agent writes to `state.json` at the top of that folder (9.6).
 
@@ -1793,6 +1793,21 @@ class Adapter(BaseAdapter):
     def disconnect(self):                # stop what connect started
         pass
 ```
+
+If your agent is a command that takes a message and prints an answer, the `adapter.py` that `init` writes already does this. Say how to start it in `agents/<name>.yaml`:
+
+```yaml
+config:
+  command:
+    - python
+    - AGENT_ROOT/agent.py      # AGENT_ROOT: your repository, on any machine
+container:                     # so that it can't read its tests (9.6)
+  image: python:3.13-slim
+  show:
+    - agent.py
+```
+
+The command runs in the run's folder, not in your repository. For a Python package, start it with `env`, `PYTHONPATH=AGENT_ROOT`, `python`, `-m` and `my_agent`. For anything else, write your own adapter:
 
 | Your agent | Do this | Example |
 | --- | --- | --- |
