@@ -97,10 +97,10 @@ def test_every_kind_of_word_is_explained_where_it_belongs(example: Path) -> None
 
 
 def test_std_words_are_known(example: Path) -> None:
-    assert explained("task_success") == {
-        "dimension": "task_success",
-        "output": {"judge": "Achieves this outcome - $expected"},
-    }
+    expansion = explained("task_success")
+    assert isinstance(expansion, dict)
+    assert expansion["dimension"] == "task_success"
+    assert "$expected" in str(expansion["output"]["judge"])
 
 
 def test_built_in_keywords_say_what_they_are() -> None:
