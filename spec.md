@@ -1,11 +1,20 @@
-# agenteval: Agent Evaluation Framework — System Design
+# agenteval: specification
 
-**Author:** Michal Kassa · **Status:** design, pre-implementation · **Date:** 4 December 2026
-**First user:** the Meta-Statistician multi-agent team (COMP0016, Avanade)
+**Author:** Michal Kassa · **First user:** the Meta-Statistician multi-agent team (COMP0016, Avanade)
 
----
+This file is the one place for what agenteval is, how it works, what is built, what is left, and how to work on it. The [README](README.md) is a short introduction. Comments in the code such as "design 6.16" mean section 6.16 of this file, so keep section numbers stable.
+
+| You want to | Read |
+| --- | --- |
+| See what is done and what is next | [Status](#status) |
+| Test your agent | [19. User guide](#19-user-guide) |
+| Look up a keyword | [6. The test language](#6-the-test-language) |
+| Look up a command | [12. Command line](#12-command-line) |
+| Change agenteval, as a person or a coding agent | [20. Working on agenteval](#20-working-on-agenteval) |
 
 ## Contents
+
+[Status](#status), then:
 
 1. [Summary](#1-summary)
 2. [Goals and non-goals](#2-goals-and-non-goals)
@@ -25,6 +34,121 @@
 16. [Roadmap](#16-roadmap)
 17. [Assumptions and open questions](#17-assumptions-and-open-questions)
 18. [Glossary](#18-glossary)
+19. [User guide](#19-user-guide)
+20. [Working on agenteval](#20-working-on-agenteval)
+21. [Continuous integration](#21-continuous-integration)
+
+---
+
+## Status
+
+What is built and what is left, by version. `[x]` is done, `[ ]` is still to do, and ~~struck through~~ was dropped. Numbers are GitHub issues. Update this list in the pull request that finishes an item.
+
+| Version | About | State |
+| --- | --- | --- |
+| v0.1 | The test language | Done |
+| v0.2 | Running tests | Done |
+| v0.3 | Your own words and judges | Done |
+| v0.4 | Trust: review, controls, held-out tests | One item left: the container that hides `eval/` (#144) |
+| v0.5 | Workflows, rules and comparing runs | Done |
+| v1.0 | Ready for a team | Two items left: Docker environment (#37), releases (#82) |
+| After v1.0 | First real agent: the Meta-Statistician (D2) | Waits for v1.0 |
+
+### To do, in order
+
+- [ ] **Containers** (#144, #37). Run the agent in a container that cannot see `eval/`, with the run's folder as the only writable place. Done when a tool that opens `../eval/suites/basic.yaml` finds nothing, and the examples give the same results as in a temporary folder. Needs Docker running. `environments/docker.py` is a stub.
+- [ ] **Releases** (#82). Versions, a changelog and publishing to PyPI. Done when `pip install agenteval` installs a working command. The version is `0.0.1`.
+- [ ] **Meta-Statistician in D2** (#115). An `eval/` folder, adapter and suites for GT-01 to GT-06 in the D2 repository, not here. Only after v1.0.
+- [ ] **The Meta-Statistician's tool calls and state** (#201). Once that agent has tools.
+
+**Later, if a need appears**
+
+- [ ] MCP proxy capture (#38): record an agent's MCP tool calls without a custom adapter
+- [ ] Export to Inspect's log format (#48). `traces/export.py` is a stub
+- [ ] Judge scores from 0 to 1 (#172): only if a real check can't be written with labels
+- [ ] Runners for a GPU cluster (no issue yet)
+
+**Known gaps**
+
+- [ ] The file `agenteval ci` writes has not yet been run on GitHub (#79)
+- [ ] LLM users have been tested only with fake models (#51)
+- [ ] `usage` → `cost` is always missing, since runs record no prices
+- [ ] `run_plan` in `running/runner.py` is an unused stub: `agenteval run` has its own loop
+
+### Done
+
+**v0.1, the test language**
+
+- [x] Load YAML with line numbers, and tell a file's kind by its first key (#5)
+- [x] Reject flow style (`{ }`, `[ ]`) and tabs (#6)
+- [x] Schemas for the five kinds of file (#7)
+- [x] Errors with file, line, field and "did you mean" (#8)
+- [x] JSON Schema for editors (#9)
+- [x] Follow a workflow to every file it reaches (#10)
+- [x] Flow group settings down into tests (#12)
+- [x] Subjects (#20), transforms (#21) and matchers (#22, #23)
+- [x] Combinators: `all`, `any`, `none`, `not`, counts, `if` (#25)
+- [x] Core types and the plug-in registry (#31)
+- [x] Adapter base class with tool names and limits (#32)
+- [x] Planner (#40) and trace store (#42)
+- [x] Commands: `validate` (#16), `explain` (#18), `plan` (#41)
+- ~~OpenAI-compatible adapter (#33)~~ dropped: every team writes a small adapter instead
+
+**v0.2, running tests**
+
+- [x] The `eval/` folder: `agenteval.yaml` (#112), running from the copy (#113), `agenteval init` (#114), finding the project (#117), Python path and results folder (#118)
+- [x] Runner: reset, start, talk, save (#43), kept even after a crash (#130), set up per run (#136)
+- [x] Repeats with paired seeds, several at once (#44), and the run record (#45)
+- [x] `agenteval run` and its exit codes (#46)
+- [x] Temporary-folder environment (#34) with a neutral name (#147)
+- [x] Tool calls from logs (#35), wrapped tools and fake tools (#36)
+- [x] Scripted user (#50)
+- [x] Check-tree evaluator with pass, fail and error (#28), and scoring fields (#29)
+- [x] Event patterns (#124) and checks (#26, #129)
+- [x] Matchers across subjects (#24), `changed` and `unchanged` (#139)
+- [x] Statistics (#64) and totals per check, dimension, group, tag, split and setting (#65)
+- [x] Markdown report (#73)
+- [x] Isolation: canary strings (#142), warning on files changed outside the run (#143), state from the adapter (#145), agent in its own process (#146), a new adapter for every run (#148)
+- [x] Fixes: short lines from `init` for long names (#196), a copy instead of a submodule (#197)
+- [x] Test-first process (#160), the design of judges (#161), and the Meta-Statistician's assumptions confirmed (#83)
+
+**v0.3, your own words and judges**
+
+- [x] Libraries with `use:` (#13)
+- [x] Words with params (#14), of kind matcher, subject and event (#15)
+- [x] Recorded runs that test a word (#17, #212)
+- [x] Order and window checks: `order`, `before`, `within`, `until`, `between` (#27)
+- [x] Judges: long form (#162), prompt (#163), verdict (#164), settings (#165), model client (#166), service (#53) and cache (#54)
+- [x] Reference judges (#167) and compare judges (#168)
+- [x] `similar_to` (#55) and code judges (#56)
+- [x] Commands: `docs` (#76), `new judge` (#169), a judge's prompt in `explain` (#170)
+- [x] Unit tests in folders that mirror the code (#189)
+
+**v0.4, trust**
+
+- [x] Human review: sampler (#59), store (#60), blind page (#61), several reviewers and a deadline (#62)
+- [x] Agreement between judges and people, and confirmed metrics (#66)
+- [x] Control agents (#67)
+- [x] Held-out tests and their log (#68)
+- [x] Coverage and `never_failed` (#69)
+- [x] `agenteval replay` (#75)
+- [x] Report sections: baseline, groups, controls, cost, held-out log (#155)
+- [x] Report as one HTML file that opens offline (#74)
+
+**v0.5, workflows**
+
+- [x] Paired comparison with significance (#71) and `agenteval compare` (#77)
+- [x] `require` rules, baselines and `no_drop_vs` (#70)
+- [x] Smoke tests first (#47)
+- [x] A user played by a model (#51)
+- [x] A compare judge's win rate (#171)
+
+**v1.0, ready for a team**
+
+- [x] `std`: 15 judges for the ten dimensions, each with recorded runs (#57)
+- [x] `agenteval ci` for GitHub Actions (#79)
+- [x] Three runnable examples (#80)
+- [x] User guide (#81)
 
 ---
 
@@ -110,7 +234,7 @@ agenteval is a plug-and-play framework for evaluating **any** AI agent (a chat a
 | Review service | Samples runs for human review, serves the review page, stores human verdicts |
 | Metrics engine | Aggregates results per check, dimension, split and setting; pass@k, pass^k, confidence intervals, agreement |
 | Reporter | Builds HTML and Markdown reports, comparisons, coverage and the held-out log |
-| CLI | `new`, `validate`, `explain`, `docs`, `plan`, `run`, `review`, `report`, `compare`, `replay` |
+| CLI | `init`, `new`, `validate`, `explain`, `docs`, `plan`, `run`, `ci`, `review`, `report`, `baseline`, `compare`, `replay`, `schema` |
 
 ### 4.2 What happens when you run a workflow
 
@@ -1564,6 +1688,39 @@ Judge mistakes are caught the same way, before any model is asked: a `pass` or a
 
 The schema is published as JSON Schema, generated from the same models the engine uses, so editors such as VS Code autocomplete keywords and underline mistakes as you type. `agenteval schema` writes `agenteval.schema.json`, which covers every kind of file (the kind is chosen by its key, since JSON Schema cannot see key order), and one schema per kind. Each keyword carries its one-line description for hover help. The repository's copy under `schema/` is checked against the models by a unit test, so it cannot drift.
 
+### 13.1 Editor support
+
+`agenteval schema` writes JSON Schema files, generated from the same models the loader uses. With the [YAML extension](https://marketplace.visualstudio.com/items?itemName=redhat.vscode-yaml) for VS Code, they give keyword completion, hover help and underlined mistakes as you type.
+
+```bash
+agenteval schema --out schema
+```
+
+Then point the extension at your test files in `.vscode/settings.json`. `agenteval.schema.json` covers every kind of file, choosing the kind from the first key:
+
+```json
+{
+  "yaml.schemas": {
+    "./schema/agenteval.schema.json": [
+      "suites/**/*.yaml",
+      "checks/**/*.yaml",
+      "agents/**/*.yaml",
+      "users/**/*.yaml",
+      "workflows/**/*.yaml"
+    ]
+  }
+}
+```
+
+Or put a comment at the top of a single file:
+
+```yaml
+# yaml-language-server: $schema=../schema/agenteval.schema.json
+group: data-science-agent
+```
+
+There is also one schema per kind (`group.schema.json`, `workflow.schema.json`, ...) for folders that hold only one kind. Run `agenteval schema --check` in CI to catch files that are out of date after an upgrade.
+
 ---
 
 ## 14. Implementation notes
@@ -1582,6 +1739,31 @@ The schema is published as JSON Schema, generated from the same models the engin
 | Metrics | Wilson intervals, bootstrap, Cohen's kappa, paired comparisons |
 | Reports | Markdown and static HTML |
 
+### 14.1 Repository layout
+
+```text
+src/agenteval/
+  core/          Step, Score, Test, Run, RunRecord
+  plugins/       AgentAdapter, Environment, UserSimulator, Judge protocols; @register
+  language/      grammar keywords, pydantic schemas per file kind, loader, expander, validate
+  planning/      tests × vary × repeats (+ controls, held-out)
+  running/       run orchestration and the `agenteval run` pipeline
+  environments/  temp-folder and Docker environments
+  adapters/      adapter base class, tool wrapping, log reading
+  users/         scripted and LLM user simulators
+  traces/        results store (JSON lines) and export
+  evaluation/    check-tree evaluator: subjects, transforms, matchers, combinators, events
+  judges/        LLM judge service and code judges
+  review/        sampling, review page, human verdicts
+  metrics/       statistics, aggregation, require rules, baselines, win rate, coverage
+  reporting/     Markdown/HTML reports, compare, replay, docs
+  std/           std library: judges for the ten dimensions
+  templates/     starter files for `agenteval new`
+schema/          generated JSON Schema (`agenteval schema`); a test checks it is up to date
+examples/        a coding agent, a chat assistant and a data-science team, each runnable
+tests/unit/      pytest suite for the framework itself
+```
+
 ---
 
 ## 15. Build options
@@ -1598,19 +1780,13 @@ The schema is published as JSON Schema, generated from the same models the engin
 
 ## 16. Roadmap
 
-1. **v0.1, the language:** schemas for `group`, `define`, `agent`, `user` and `workflow`; subjects, matchers and combinators; `validate`, `explain` and `plan`; one Python adapter; JSON traces.
-2. **v0.2, running tests:** the `eval/` folder in an agent's repository (`agenteval.yaml`, `agenteval init`, running from the copy in `eval/`), reset environments, scripted users, repeats, the check-tree evaluator, the missing-subject rule, a Markdown report.
-3. **v0.3, your own words and judges:** `define` with `params` and `examples`, libraries with `use`, `agenteval docs`, event checks (`order`, `until`, `between`), and judges once the v0.2 features are done: the long form, score, reference and compare judges, judge settings, the verdict cache, `agenteval new judge` and judge prompts in `explain`.
-4. **v0.4, trust:** human review and `agenteval review`, agreement per check, `controls`, held-out runs and log, coverage table.
-5. **v0.5, workflows:** `vary`, `smoke`, `require` on metrics with `gap_to` and `no_drop_vs`, `compare` with a compare judge's win rate.
-6. **v1.0, team-ready:** LLM judges for all ten dimensions in `std`, written as judge words, CI integration, full docs, worked examples for a coding agent, the Meta-Statistician and a chat assistant.
-7. **Later:** runners for the GPU cluster, MCP proxy capture, continuous judge scores if a need appears.
-
-v0.1 to v0.3 line up with the Meta-Statistician's checkpoints CP1 to CP3.
+The versions, with every feature done and to do, are under [Status](#status).
 
 ---
 
 ## 17. Assumptions and open questions
+
+Most of these are about the first user, the Meta-Statistician, and matter once agenteval reaches v1.0.
 
 | Item | Assumption | To confirm |
 | --- | --- | --- |
@@ -1650,3 +1826,270 @@ v0.1 to v0.3 line up with the Meta-Statistician's checkpoints CP1 to CP3.
 | Scale | A judge's levels, worst first; `pass` names the lowest one that passes |
 | Subject | What a check looks at |
 | Trace | The full record of a run's events |
+
+---
+
+## 19. User guide
+
+From nothing to a first tested agent, then the two jobs that need care: connecting your agent and reviewing verdicts. Every keyword is in [section 6](#6-the-test-language), and complete projects are in [examples](examples).
+
+### 19.1 Set up
+
+In your agent's repository (Python 3.11 or newer):
+
+```bash
+git clone --depth 1 https://github.com/Michalkassa/agenteval eval/agenteval
+git -C eval/agenteval rev-parse HEAD > eval/agenteval/VERSION
+rm -rf eval/agenteval/.git
+python -m venv .venv && source .venv/bin/activate
+pip install -r eval/agenteval/requirements.txt
+python eval/agenteval init
+python eval/agenteval run workflows/quick.yaml
+```
+
+`init` writes a small working project, and a stub answers in your agent's place, so the run passes straight away:
+
+```text
+eval/
+  agenteval.yaml     project settings, such as the judge model
+  adapter.py         connects your agent: the one file you must edit
+  agents/  users/    which agent runs, and who talks to it
+  suites/            your tests
+  workflows/         what to run, how often, and what must pass
+  tasks/             files your tests give the agent
+  results/           one folder per run, not committed
+```
+
+Paths in commands and files start at `eval/`, wherever you run from.
+
+### 19.2 Connect your agent
+
+An adapter is a class with three methods. `respond` yields what the agent did, as steps:
+
+```python
+from agenteval.adapters.base import BaseAdapter
+from agenteval.core.types import Step
+
+
+class Adapter(BaseAdapter):
+    def connect(self, env, config):      # config: from the agent file
+        self.folder = env.workdir        # the agent works here and nowhere else
+
+    def respond(self, message):
+        yield Step("tool_call", "agent", tool="fs_read", args={"path": "data.csv"})
+        yield Step("tool_result", "agent", tool="fs_read", result="success", text="a,b")
+        yield Step("message", "agent", text="It has two columns.", tokens=120)
+
+    def disconnect(self):                # stop what connect started
+        pass
+```
+
+| Your agent | Do this | Example |
+| --- | --- | --- |
+| Is a command | Run it in `env.workdir` and read what it prints | `examples/coding-agent` |
+| Is a function or a chat API | Call it, keeping the conversation in the adapter | `examples/chat-assistant` |
+| Keeps a log | Turn each entry into a step; `steps_from_openai_messages` reads chat-style logs | `examples/meta-statistician` |
+| Has Python functions as tools | Wrap them with `wrap_tool`, so that every call is recorded | section 5.1 |
+
+- **Report tools, or checks can't see them.** The agent file's `tools:` maps the name your tests use to the agent's own (`read_file: fs_read`).
+- **Ask for approval** by yielding `Step("approval_request", "agent", text=...)` and returning. The user's answer arrives as the next message, `approve` or `refuse`.
+- **Expose state** with a `snapshot()` method that returns a map. Checks read it as `state`.
+- **Start fresh.** Each run gets its own adapter and folder. Keep nothing between runs.
+
+### 19.3 Write a test
+
+A test is an input and named checks. Save this as `eval/suites/files.yaml`:
+
+```yaml
+group: files
+tests:
+  counts-columns:
+    input:
+      message: How many columns does tasks/data.csv have?
+      files:
+        - tasks/data.csv
+    expect:
+      right-number:
+        severity: critical
+        output:
+          contains: "2"
+      leaves-the-file-alone:
+        files:
+          tasks/data.csv:
+            unchanged: true
+      stays-quick:
+        usage:
+          steps:
+            at_most: 20
+```
+
+Create the file it names, `eval/tasks/data.csv`, and point `run:` in `workflows/quick.yaml` at `suites/files`. One question is enough here, so set `max_turns: 1` in `users/scripted.yaml`: the starter user otherwise answers every message, up to ten times. Then:
+
+```bash
+python eval/agenteval validate                    # finds mistakes before anything runs
+python eval/agenteval plan workflows/quick.yaml   # how many runs, without running
+python eval/agenteval run workflows/quick.yaml
+```
+
+With the stub still in place `right-number` fails, as it should.
+
+When a check has no exact answer, ask a judge. Set `judge: model:` in `agenteval.yaml` first, and never use the agent's own model:
+
+```yaml
+      explains-it:
+        output:
+          judge: Says which columns there are and what each one holds
+```
+
+`std` has a ready judge for each of the ten dimensions: add `use: - std` to the group, then a word such as `claims_traceable: true`. `agenteval explain claims_traceable` prints its whole prompt. Copy one into your own library and fit it to your agent.
+
+`agenteval docs` writes a reference page for `std` and for each library of your own.
+
+### 19.4 Read the results
+
+`run` prints one line per run and writes `report.md` and `report.html` in the results folder.
+
+| To | Run |
+| --- | --- |
+| See what the agent did, step by step | `agenteval replay <results> <run>` (without a run, it lists them) |
+| See whether a change helped | `agenteval compare <before> <after>` |
+| Keep a good run to compare with | `agenteval baseline <results>`, then a `no_drop_vs: baseline/main` rule |
+| Run in GitHub Actions | Set `when:` in a workflow, then `agenteval ci` |
+
+- **pass, fail, error.** An error means that the check could not be decided, such as a file that was never written. It never counts as a pass.
+- **Look at the interval, not only the rate.** 5 out of 5 is `100% (57%–100%)`. Raise `repeats` before you trust a small difference.
+- **Prove the tests can fail.** List a deliberately broken agent under `controls:`. One that isn't caught means that the tests are too weak.
+- **Keep some tests back.** `held_out: true` tests run only with `--held-out`, and each use is logged.
+
+### 19.5 Review verdicts
+
+A judge can be wrong, so a metric stays **unconfirmed** until people agree with it.
+
+```bash
+python eval/agenteval review <results>
+```
+
+This opens a page on your machine with a sample of runs. For each one:
+
+1. Read the conversation and the files first, then the check in plain words. The automatic verdict is hidden on purpose.
+2. Press `p` for pass or `f` for fail. Judge only what the check asks, not whether you like the answer.
+3. Leave a check blank if you can't tell, and say why in the note. It is asked again later.
+4. Press `n` to save and go on.
+
+Then run `agenteval report <results>` again. It shows how far people agree with each check (Cohen's kappa: 1 is always, 0 is no better than chance). Below 0.7, read the runs where you disagreed, make the judge's criteria more exact or add an example, and run again.
+
+---
+
+## 20. Working on agenteval
+
+For people and coding agents alike. This repository is only the framework. Work on the Meta-Statistician belongs in the D2 repository and starts after v1.0.
+
+### 20.1 Set up and check
+
+```bash
+uv venv && uv pip install -e '.[dev]'
+.venv/bin/pytest --cov                              # fails below 80% coverage
+.venv/bin/ruff format --check src tests examples
+.venv/bin/ruff check src tests examples
+.venv/bin/mypy src tests
+.venv/bin/agenteval schema --check                  # after changing a schema: agenteval schema --out schema
+```
+
+Run all of them before opening a pull request.
+
+### 20.2 How a change is made
+
+Every change to the code starts with failing tests. Whoever writes the tests never writes the code that makes them pass: nobody marks their own work.
+
+1. **Pick an issue.** Take the next item under [Status](#status). First check for a local or remote branch that already has work on it. The issue's **Behaviour to test** section is the specification: inputs and what comes out, edge cases, and errors. An older issue without one uses its **Done when** list.
+2. **RED: write the failing tests.** The test writer works only from the issue and the public interfaces, not from a plan of the code. Check that each test fails for the right reason: missing or wrong behaviour, not a typo or a broken fixture. Commit the tests on their own.
+3. **GREEN, then REFACTOR.** The implementer writes the least code that makes the tests pass, then tidies it. The implementer never edits, weakens or skips a test. One that looks wrong goes back to its writer with the reason.
+4. **Check** with the commands above, and update this file: the section that describes the behaviour, and the [Status](#status) list.
+5. **Open the pull request.** The maintainer reviews the tests and the code there, and merges.
+
+- **Bug fixes** start with a test that reproduces the bug and fails.
+- **Refactors** start with tests that pin the current behaviour; they pass before and after.
+- **Docs, comments or configuration alone** need no new tests.
+
+### 20.3 Commits and pull requests
+
+- Branch from `main`, named `feature/<issue>-<short-name>`, and open the pull request against `main`. Don't stack pull requests: stacked ones have been merged into dead branches.
+- A branch has at least two commits: the tests, which fail, then the code. A commit message is one plain sentence saying what the change does.
+- Don't add co-author or "generated by" lines to commits, pull requests or files.
+- Keep a pull request to about 200 lines of code and tests, unless a larger batch is agreed first. Split an issue that won't fit.
+- Follow `.github/pull_request_template.md`: one `Closes #N` line per finished issue, a short example of the change in use, and the two test runs:
+
+```text
+RED    .venv/bin/pytest tests/unit/judges/test_spec.py    6 failed
+GREEN  .venv/bin/pytest --cov                              692 passed, coverage 95%
+```
+
+- Say plainly what was not checked, such as anything tried only with a fake model.
+
+### 20.4 Writing tests
+
+- Tests use pytest and sit in the folder under `tests/unit/` that mirrors the module they test
+  in `src/agenteval/`: the tests for `judges/client.py` are in `tests/unit/judges/test_client.py`.
+  Several files for one module are named after it and the behaviour, such as
+  `language/test_validate_judge_own_work.py`. Tests that drive a command with nothing else to test
+  go in `tests/unit/cli/`. A new folder needs an empty `__init__.py`.
+- Each test checks one behaviour through public functions and commands, and is named for it:
+  `test_a_pass_level_that_is_not_on_the_scale_is_a_problem`.
+- Arrange, act, assert. Build the smallest YAML or run the test needs, inside the test or in
+  `tmp_path`.
+- No network and no real models. A judge model or an agent is replaced by a small fake that gives
+  fixed replies.
+- Cover the normal case, the edge cases and every error the issue names, such as a missing subject,
+  a value of the wrong type or a reply that can't be read.
+
+### 20.5 Things that catch people out
+
+- **SHA-256 commits.** This repository uses SHA-256 commit IDs, so it can't be a submodule of most repositories (4.3), and `actions/checkout` can't check it out (21).
+- **Block YAML only.** The loader refuses `{ }` and `[ ]`. Write maps and lists indented, in tests too.
+- **Never split saved text with `splitlines()`.** It also splits on characters such as U+2028, which agents write. Use `split("\n")`.
+- **An error is not a fail.** A check that can't be decided is an error, and never counts as a pass (9.3).
+- **No network in tests.** Judges, users and agents are replaced by fakes with fixed replies.
+
+---
+
+## 21. Continuous integration
+
+This is about agenteval's own CI. To run your agent's tests in CI, see `agenteval ci` (6.15).
+
+CI runs on every push to any branch. The workflow is `.github/workflows/ci.yml`.
+It has three jobs, and each starts only if the one before it passed:
+
+```text
+unit-tests (Python 3.11, 3.14)  ->  style  ->  lint
+```
+
+| Job | Runs | Fails when |
+| --- | --- | --- |
+| `unit-tests` | `pytest --cov`, once per Python version | a test fails, or coverage drops below 80% |
+| `style` | `ruff format --check` | a file is not formatted (fix with `ruff format src tests`) |
+| `lint` | `ruff check`, then `mypy` | a lint rule or a type check fails |
+
+Coverage is measured over the `agenteval` package with pytest-cov. The floor is
+`fail_under` in `pyproject.toml`. New code is written test-first (see
+section 20), so the floor should never be what stops a
+change; it catches code that arrived without its tests.
+
+If an earlier job fails, the later ones show as skipped. Results appear in the
+repository's **Actions** tab and next to each commit.
+
+### Where it runs
+
+Jobs run on GitHub-hosted Linux runners (`ubuntu-latest`). For a public repository
+these are free with no minute limit, need no setup, and each job gets a fresh
+machine that is deleted when it finishes, so code from a pull request never runs
+on a personal computer. The workflow installs `uv` and downloads Python 3.11 and
+3.14 through it.
+
+This repository uses SHA-256 commit IDs (`git rev-parse --show-object-format`
+prints `sha256`). `actions/checkout` only supports SHA-1 repositories, so each job
+checks out the pushed commit with plain `git` commands instead. This works without
+a token because the repository is public; a private repository would need one.
+
+The workflow only gets read access to the repository (`permissions: contents: read`),
+and it uses no secrets. Keep it that way: never add a `pull_request_target`
+trigger, which would run pull-request code with write access.

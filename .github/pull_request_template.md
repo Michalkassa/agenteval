@@ -15,7 +15,7 @@ branch. For an issue it only moves forward, write "Part of #N" instead.
 ## Tests first
 
 <!--
-The approved tests failing before the code, then the whole suite after it (CONTRIBUTING.md).
+The tests failing before the code, then the whole suite after it (spec.md, section 20).
 For docs or configuration alone, write "No code changed" instead.
 -->
 
@@ -26,7 +26,7 @@ GREEN:
 
 ## Checks
 
-- [ ] The failing tests were approved before any code was written, and are unchanged since
+- [ ] The tests were written first, by someone other than the implementer, and are unchanged since
 - [ ] `pytest --cov` (coverage at least 80%), `ruff format --check`, `ruff check` and `mypy` pass locally
 - [ ] At most about 200 lines of code and tests
-- [ ] Docs updated (design.md / README / docstrings)
+- [ ] Docs updated (spec.md and its Status list / README / docstrings)
