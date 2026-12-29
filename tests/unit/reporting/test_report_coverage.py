@@ -54,9 +54,10 @@ def test_the_section_is_after_the_check_tables_and_before_the_warnings() -> None
     headings = [
         line for line in render("r", [*REAL, warned]).splitlines() if line.startswith("## ")
     ]
-    assert headings[1:5] == [
+    assert headings[1:6] == [
         "## Checks: default",
         "## Checks: model=q8",
         "## Coverage",
+        "## Cost and speed",
         "## Warnings",
     ]
