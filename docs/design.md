@@ -140,7 +140,7 @@ my-agent/                        the agent's own repository, unchanged
   runner.py
   agents/  tools/  ...
   eval/
-    agenteval/                   agenteval itself (a git submodule, pinned to a version)
+    agenteval/                   agenteval itself (a plain copy; VERSION names its commit)
     agenteval.yaml               marks the project folder and says where the agent is
     adapter.py                   the adapter: the only Python the agent's team writes
     agents/my-agent.yaml         entry: python:adapter:MyAgentAdapter
@@ -160,7 +160,7 @@ my-agent/                        the agent's own repository, unchanged
 
 - **The adapter imports the agent directly.** Before loading any `entry:`, agenteval puts the project folder and `agent_root` on the Python path. So `entry: python:adapter:AmsAdapter` finds `eval/adapter.py`, and `adapter.py` can `import runner` from the agent's root, with no packaging on either side.
 - **agenteval runs from its own folder.** `python eval/agenteval <command>` runs the copy in `eval/`; the folder holds a `__main__.py` that needs no install step. Its Python dependencies are listed in `eval/agenteval/requirements.txt`, so the agent's own requirements can include them. When agenteval is run this way, the project folder is the folder holding the copy, unless `--project` says otherwise.
-- **`agenteval init` sets it up** in any repository. It writes `agenteval.yaml`, an `adapter.py` to fill in, an agent file, a scripted user, a one-test suite, a quick workflow, `tasks/`, and a `.gitignore` for `results/`, and says how to add agenteval as a submodule. `agenteval validate` passes on what it writes. The `adapter.py` it writes runs the agent as its own process, in the run's folder, with the message as its last argument (`config: command: [python, -m, my_agent]`). Until that is filled in, a stub answers, so `agenteval run` works straight away. Running the agent apart from agenteval is what lets it see only what the run gave it (9.6).
+- **`agenteval init` sets it up** in any repository. It writes `agenteval.yaml`, an `adapter.py` to fill in, an agent file, a scripted user, a one-test suite, a quick workflow, `tasks/`, and a `.gitignore` for `results/`, and prints the commands that copy agenteval into `eval/agenteval` with a `VERSION` file naming its commit. To upgrade, delete the copy and run them again. It is a copy because agenteval's repository uses SHA-256 commit IDs: git can't hold it as a submodule in a SHA-1 repository, which most are. `agenteval validate` passes on what it writes. The `adapter.py` it writes runs the agent as its own process, in the run's folder, with the message as its last argument (`config: command: [python, -m, my_agent]`). Until that is filled in, a stub answers, so `agenteval run` works straight away. Running the agent apart from agenteval is what lets it see only what the run gave it (9.6).
 - **The agent's repository is never changed by a run.** Each run copies the test's input files into a fresh temporary folder (or container) and the adapter points the agent at it. The agent's own files, records and logs stay as they are. Files keep the paths the test names them by (`tasks/gt-01/attacks.csv`); nothing else from `eval/` is copied. The run's `state` is what the adapter's `snapshot()` reads from the agent, or else the JSON the agent writes to `state.json` at the top of that folder (9.6).
 
 ---
@@ -1207,7 +1207,7 @@ How they are computed: pass@k = 1 − C(n−c, k) / C(n, k) and pass^k = C(c, k)
 
 **The plan.** A workflow makes one run per test, per `vary` combination, per repeat; `vary` is multiplied out in the order written, and `--vary agent.config.model=q4` pins one setting (or adds one the workflow does not vary). Each control agent then runs every chosen test once, with the agent's own settings. Held-out tests are left out unless `--held-out` is given. `--tests` picks tests by whole names in their id: `spots-leak`, `leakage/spots-leak`, or the group `leakage`; a name that picks nothing is an error with the closest name. `--tags` keeps tests with any of the tags. Smoke tests run in every setting, `smoke` → `repeats` times each, before the rest, and may not be held out. The expected review load is each run's `sample` share (from the test, then the workflow, then 0.1), added up and rounded up; runs listed in `always`, such as failed ones, come on top.
 
-**What the report has so far.** `agenteval run` writes `report.md` into its results folder, and `agenteval report <results folder>` writes it again. It holds a summary per setting and split, then for each setting the checks (pass rate with its interval, errors, pass@k and pass^k) and the dimensions. Next come warnings (contaminated runs, files changed outside a run's folder), the five worst runs with every check's explanation and a link to the trace, and the run record. The other sections listed below follow as their data exists (#155).
+**What the report has so far.** `agenteval run` writes `report.md` into its results folder, and `agenteval report <results folder>` writes it again. It holds a summary per setting and split, then for each setting the checks (pass rate with its interval, errors, pass@k and pass^k) and the dimensions, each with its human agreement, marked `(unconfirmed)` until it is confirmed (8). Next come warnings (contaminated runs, files changed outside a run's folder), the five worst runs with every check's explanation and a link to the trace, and the run record. The other sections listed below follow as their data exists (#155).
 
 **The report contains:** a summary per setting; results by dimension and group; dev and held-out side by side; comparison with a baseline run; cost and speed; judge–human agreement (unconfirmed metrics marked); coverage; control results; the held-out log; the run record; and failure examples, the worst runs with each check's explanation and a link to the trace (`agenteval replay`).
 
@@ -1459,7 +1459,7 @@ require:
 | `agenteval review <results>` | Review page: one run, each check in plain words |
 | `agenteval report <results>` | Builds the report |
 | `agenteval compare <a> <b>` | Paired comparison of two result sets, with significance; `--judge <word>` adds a compare judge's win rate (6.16) |
-| `agenteval replay <run>` | Steps through one run's trace, message by message |
+| `agenteval replay <results> <run>` | Steps through one run's trace, event by event, then its checks: Enter for the next event, `q` to stop, `--all` for everything at once. A trace file, as the report links to, works in place of both; without a run it lists them. Opening a held-out run is written to the held-out log |
 
 Every command finds the project folder the same way: `--project`, or the nearest `agenteval.yaml` from the folder it runs in upward (or in `eval/` below it), or, when run as `python eval/agenteval`, the folder holding that copy (4.3). Results go to the project's `results` folder.
 

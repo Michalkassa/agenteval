@@ -88,6 +88,21 @@ def test_the_cache_is_read_back_from_disk_after_a_restart(cache: Path) -> None:
     assert again == first
 
 
+@pytest.mark.parametrize(
+    "separator", ["\u2028", "\u2029", "\u0085"], ids=["U+2028", "U+2029", "U+0085"]
+)
+def test_a_reply_with_a_line_separator_is_found_after_a_restart(
+    cache: Path, separator: str
+) -> None:
+    reason = f"It names the leak.{separator}It explains it."
+    model = FakeModel([json.dumps({"reason": reason, "verdict": "pass"}, ensure_ascii=False)])
+    first = judge(cache, model)
+    again = judge(cache, model)
+    assert first[0][0] is True
+    assert len(model.asked) == 1
+    assert again == first
+
+
 CHANGED_EXAMPLE = LONG_FORM | {
     "examples": {"named": {"answer": "churn_date leaks!", "verdict": "pass"}}
 }

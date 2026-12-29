@@ -45,7 +45,9 @@ def test_init_writes_the_eval_folder(repo: Path) -> None:
     assert output.splitlines() == [
         "wrote 8 files in eval/",
         "next:",
-        "  git submodule add https://github.com/Michalkassa/agenteval eval/agenteval",
+        "  git clone --depth 1 https://github.com/Michalkassa/agenteval eval/agenteval",
+        "  git -C eval/agenteval rev-parse HEAD > eval/agenteval/VERSION",
+        "  rm -rf eval/agenteval/.git",
         "  fill in eval/adapter.py",
         "  python eval/agenteval validate",
     ]
@@ -106,6 +108,16 @@ def test_init_twice_writes_nothing_and_says_why(repo: Path) -> None:
 def test_init_into_another_folder(repo: Path) -> None:
     assert run("init", "evaluation")[0] == 0
     assert (repo / "evaluation" / "agents" / "my-agent.yaml").exists()
+
+
+def test_the_copy_commands_use_the_folder_given(repo: Path) -> None:
+    code, output = run("init", "checks/evals")
+    assert code == 0, output
+    assert output.splitlines()[2:5] == [
+        "  git clone --depth 1 https://github.com/Michalkassa/agenteval checks/evals/agenteval",
+        "  git -C checks/evals/agenteval rev-parse HEAD > checks/evals/agenteval/VERSION",
+        "  rm -rf checks/evals/agenteval/.git",
+    ]
 
 
 def test_the_adapter_has_no_line_over_100_characters_whatever_the_name(

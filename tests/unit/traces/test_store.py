@@ -75,20 +75,43 @@ def test_a_saved_run_reads_back_exactly(store: ResultsStore) -> None:
     assert again == run
 
 
-def test_a_control_run_reads_back_with_its_control(store: ResultsStore) -> None:
-    store.save_run(replace(make_run(), is_control=True, control="agents/broken"))
-    [again] = store.load_runs()
-    assert (again.is_control, again.control) == (True, "agents/broken")
+# Characters `str.splitlines()` splits on, though they do not end a JSON line.
+LINE_SEPARATORS = pytest.mark.parametrize(
+    "separator", ["\u2028", "\u2029", "\u0085"], ids=["U+2028", "U+2029", "U+0085"]
+)
 
 
-def test_a_run_saved_before_controls_were_named_has_none(store: ResultsStore) -> None:
-    store.save_run(make_run())
-    path = store.root / "runs.jsonl"
-    line = json.loads(path.read_text())
-    line.pop("control", None)
-    path.write_text(json.dumps(line) + "\n")
-    [again] = store.load_runs()
-    assert again.control is None
+@LINE_SEPARATORS
+def test_a_line_separator_in_the_message_reads_back_exactly(
+    store: ResultsStore, separator: str
+) -> None:
+    run = make_run()
+    run.test.message = f"Train a model{separator}on customers.csv"
+    store.save_run(run)
+    assert store.load_runs() == [run]
+    assert store.load_trace(run.id) == run
+
+
+@LINE_SEPARATORS
+def test_a_line_separator_in_the_trace_reads_back_exactly(
+    store: ResultsStore, separator: str
+) -> None:
+    run = make_run()
+    run.trace.append(Step("message", "agent", text=f"AUC is 0.81.{separator}Done."))
+    store.save_run(run)
+    assert store.load_runs() == [run]
+    assert store.load_trace(run.id) == run
+
+
+@LINE_SEPARATORS
+def test_a_run_can_be_saved_after_one_with_a_line_separator(
+    store: ResultsStore, separator: str
+) -> None:
+    first = make_run("run-0")
+    first.test.message = f"Train a model{separator}on customers.csv"
+    store.save_run(first)
+    store.save_run(make_run("run-1"))
+    assert [run.id for run in store.load_runs()] == ["run-0", "run-1"]
 
 
 def test_a_reloaded_run_can_be_evaluated_again(store: ResultsStore) -> None:

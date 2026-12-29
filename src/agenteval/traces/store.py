@@ -12,6 +12,9 @@ Every line carries `format`, so a later agenteval can read old results and an
 older one refuses results it does not understand. A run's line goes into
 runs.jsonl last, after its trace and files are written, so a run is either
 saved whole or not listed. Run ids are percent-encoded in file names.
+
+Lines are split on \\n alone: `str.splitlines()` also splits on characters such as U+2028,
+which an agent's text may hold.
 """
 
 from __future__ import annotations
@@ -143,7 +146,7 @@ class ResultsStore:
         path = self.root / "held_out_log.jsonl"
         if not path.exists():
             return []
-        return [json.loads(text) for text in path.read_text(encoding="utf-8").splitlines() if text]
+        return [json.loads(text) for text in path.read_text(encoding="utf-8").split("\n") if text]
 
     # Helpers.
 
@@ -152,7 +155,7 @@ class ResultsStore:
         if not path.exists():
             return []
         lines = []
-        for number, text in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
+        for number, text in enumerate(path.read_text(encoding="utf-8").split("\n"), start=1):
             if not text.strip():
                 continue
             try:
@@ -170,7 +173,7 @@ class ResultsStore:
         name = _file_name(line["id"])
         trace_path = self.root / "traces" / f"{name}.jsonl"
         try:
-            header, *events = trace_path.read_text(encoding="utf-8").splitlines()
+            header, *events = trace_path.read_text(encoding="utf-8").split("\n")
         except FileNotFoundError:
             raise StoreError(f"the trace of run {line['id']!r} is missing: {trace_path}") from None
         _check_format(json.loads(header), str(trace_path))

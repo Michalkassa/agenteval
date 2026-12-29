@@ -49,8 +49,10 @@ def test_the_report() -> None:
         "| default | all | 3 | 2 | 0 | 67% (21%–94%) |" in lines
     )  # run 3 fails only a minor check
     # 2 passes in 3 runs of one test: 3 tries always include a pass, and never all pass
-    assert "| names-the-leak | 67% (21%–94%) | 0 | 100% (k=3) | 0% (k=3) |" in lines
-    assert "| correctness | 67% | 1 |" in lines
+    assert (
+        "| names-the-leak | 67% (21%–94%) | 0 | 100% (k=3) | 0% (k=3) | — (unconfirmed) |" in lines
+    )
+    assert "| correctness | 67% | 1 | — (unconfirmed) |" in lines
     assert "- `basic/leak#2`: changed files outside its folder: memory/notes.md" in lines
     assert "### `basic/leak#1` (default)" in lines  # the worst run comes first
     assert lines.index("### `basic/leak#1` (default)") < lines.index("### `basic/leak#2` (default)")
