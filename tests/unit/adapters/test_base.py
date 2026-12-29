@@ -112,13 +112,71 @@ def test_hitting_max_tokens() -> None:
     assert steps[-1].text == "the run reached max_tokens (39) and was stopped"
 
 
-def test_hitting_max_seconds(monkeypatch: pytest.MonkeyPatch) -> None:
-    clock = iter([100.0, 100.5, 100.9, 101.6, 200.0, 200.0])
-    monkeypatch.setattr(base.time, "monotonic", lambda: next(clock))
-    agent = started(limits={"max_seconds": 1})
+class Clock:
+    """Stands in for `time.monotonic`; only an agent's work or a test moves it."""
+
+    now = 100.0
+
+    def __call__(self) -> float:
+        return self.now
+
+
+@pytest.fixture
+def clock(monkeypatch: pytest.MonkeyPatch) -> Clock:
+    clock = Clock()
+    monkeypatch.setattr(base.time, "monotonic", clock)
+    return clock
+
+
+class TimedAgent(ScriptedAgent):
+    """Works for the next number of seconds in `work` before each step."""
+
+    def __init__(self, clock: Clock, work: list[float], steps: list[Step], **kwargs: Any):
+        super().__init__(steps, **kwargs)
+        self.clock, self.work = clock, work
+        self.start(NO_ENV, {})
+
+    def respond(self, message: str) -> Iterator[Step]:
+        for seconds, step in zip(self.work, self.script, strict=True):
+            self.clock.now += seconds
+            yield step
+
+
+def test_hitting_max_seconds(clock: Clock) -> None:
+    agent = TimedAgent(clock, [0.4] * 5, TURN, limits={"max_seconds": 1})
     steps = agent.send("go")
     assert [s.type for s in steps] == ["tool_call", "tool_result", "error"]
     assert agent.limit_hit == "max_seconds"
+
+
+def test_a_step_without_seconds_gets_the_time_since_the_step_before(clock: Clock) -> None:
+    steps = TimedAgent(clock, [2, 0.5, 4, 1, 3], TURN).send("go")
+    assert [s.seconds for s in steps] == [2, 0.5, 4, 1, 3]
+    assert steps[0].tool == "read_file"
+    assert [s.seconds for s in TURN] == [0] * 5  # the agent's own steps are left alone
+
+
+def test_a_step_with_its_own_seconds_keeps_them(clock: Clock) -> None:
+    script = [Step("message", "agent", seconds=9), Step("message", "agent")]
+    assert [s.seconds for s in TimedAgent(clock, [2, 3], script).send("go")] == [9, 3]
+
+
+def test_time_outside_send_is_not_counted(clock: Clock) -> None:
+    agent = TimedAgent(clock, [2], [Step("message", "agent")])
+    clock.now += 50
+    trace = agent.send("first")
+    clock.now += 50
+    trace += agent.send("second")
+    assert [s.seconds for s in trace] == [2, 2]
+
+
+def test_work_done_before_a_list_of_steps_is_returned_is_timed(clock: Clock) -> None:
+    class ListAgent(TimedAgent):
+        def respond(self, message: str) -> list[Step]:  # type: ignore[override]
+            return list(super().respond(message))
+
+    steps = ListAgent(clock, [2, 3], [Step("message", "agent")] * 2).send("go")
+    assert [s.seconds for s in steps] == [5, 0]
 
 
 def test_user_steps_do_not_count_as_agent_steps() -> None:
