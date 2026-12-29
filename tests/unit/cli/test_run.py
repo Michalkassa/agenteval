@@ -40,7 +40,7 @@ def test_a_fresh_eval_folder_runs_end_to_end(eval_folder: Path) -> None:
         "Hello, what can you do?",
         "TODO: call your agent with 'Hello, what can you do?'",
     ]
-    assert len(saved.trace) == 20  # the user's `otherwise` reply goes on until max_turns: 10
+    assert len(saved.trace) == 2  # the starter user has nothing to add to an answer
     assert [(s.check, s.passed) for s in saved.scores] == [("gives-an-answer", True)]
 
 

@@ -13,6 +13,9 @@ file's `tools:`, so events always use test-side names. It also enforces the agen
 file's `limits:`. A step that would go past `max_steps` or `max_tokens`, or that comes
 after `max_seconds`, is not recorded. Instead an `error` step ends the run, `limit_hit`
 says which limit it was, and the agent's step generator is closed.
+
+A step that doesn't say how many `seconds` it took is timed: from the message, or from the
+step before it, to when it arrives.
 """
 
 from __future__ import annotations
@@ -85,9 +88,12 @@ class BaseAdapter(ABC):
         if self.limit_hit is not None:
             return []
         steps: list[Step] = []
+        last = time.monotonic()
         produced = self.respond(message)
         try:
             for step in produced:
+                now = time.monotonic()
+                taken, last = now - last, now
                 hit = self._limit_for(step)
                 if hit is not None:
                     self.limit_hit = hit
@@ -96,12 +102,13 @@ class BaseAdapter(ABC):
                             "error",
                             "agent",
                             text=_LIMIT_TEXT[hit].format(getattr(self.limits, hit)),
+                            seconds=taken,
                         )
                     )
                     break
                 self.steps_taken += step.actor != "user"
                 self.tokens_used += step.tokens
-                steps.append(self._renamed(step))
+                steps.append(replace(self._renamed(step), seconds=step.seconds or taken))
         finally:
             close = getattr(produced, "close", None)
             if close is not None:
