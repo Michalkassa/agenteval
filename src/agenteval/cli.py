@@ -93,10 +93,9 @@ def init(folder: Annotated[Path, typer.Argument()] = Path("eval")) -> None:
     shown = os.path.relpath(target, CALLER)
     typer.echo(f"wrote {len(written)} files in {shown}/")
     typer.echo("next:")
-    copy = f"{shown}/agenteval"  # not a submodule: git can't hold a SHA-256 one in a SHA-1 repo
-    typer.echo(f"  git clone --depth 1 https://github.com/Michalkassa/agenteval {copy}")
-    typer.echo(f"  git -C {copy} rev-parse HEAD > {copy}/VERSION")
-    typer.echo(f"  rm -rf {copy}/.git")
+    # A built copy, not a submodule: git can't hold a SHA-256 one in a SHA-1 repository.
+    typer.echo("  git clone --depth 1 https://github.com/Michalkassa/agenteval ../agenteval")
+    typer.echo(f"  python ../agenteval/scripts/build.py {shown}")
     typer.echo(f"  fill in {shown}/adapter.py")
     typer.echo(f"  python {shown}/agenteval validate")
 

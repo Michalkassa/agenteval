@@ -87,6 +87,7 @@ agenteval/
 ├── examples/          # three projects that run
 ├── schema/            # JSON Schema for editors, generated
 ├── tests/unit/        # mirrors src/agenteval
+├── scripts/build.py   # builds the copy for an agent's repository
 ├── docs/reference.md  # the full manual
 ├── README.md
 └── spec.md
@@ -159,7 +160,7 @@ agenteval talks to the agent as a user would, and records everything it does.
 ### 3.1 A folder in the agent's repository
 
 - `agenteval init` writes `eval/` with a small project that runs straight away, with a stub in place of the agent
-- agenteval itself is copied into `eval/agenteval`, not added as a submodule
+- agenteval itself is built into `eval/agenteval` (8.2), not added as a submodule
   - Why: this repository uses SHA-256 commit IDs, which most repositories can't hold as a submodule
 - When any of the files exists, `init` writes nothing
 
@@ -358,7 +359,7 @@ The reader finds out whether the agent got better, and how sure that is.
 
 ## 8. Release
 
-Anyone can install agenteval with one command.
+Anyone can add agenteval to their agent's repository with one command.
 
 ### 8.1 One version and a changelog
 
@@ -372,17 +373,18 @@ Anyone can install agenteval with one command.
 - `.venv/bin/agenteval --version` → the version in `pyproject.toml`
 - `uv build` → a wheel that holds `std/std.yaml`, `std/examples/` and `templates/`
 
-### 8.2 Publishing to PyPI
+### 8.2 A built copy for the agent's repository
 
-- Pushing a tag such as `v1.0.0` tests, builds and publishes the package from GitHub Actions
-- It uses PyPI's trusted publishing
-  - Why: no long-lived key to store or leak
-- When the tag and the version differ, nothing is published
+- agenteval is developed in this repository. `python scripts/build.py <the agent's eval folder>` writes `agenteval` there, with only what is needed to run it
+  - Why: an agent's repository should not carry agenteval's own tests, examples and docs
+- `VERSION` in the copy names the version and the commit
+- Running it again replaces the copy, and leaves the tests, the adapter and the results alone
+- It needs only Python and git, with nothing else installed
 
 **Try it:**
 
-- Publish to TestPyPI first, then install it in a new environment → `agenteval init` and `run` work
-- Push a tag that doesn't match the version → the job fails before publishing
+- Build into an empty repository, then `python eval/agenteval init` and `python eval/agenteval run workflows/quick.yaml` → `1 run: 1 passed`
+- Put a file in `eval/agenteval` and build again → the file is gone, and `eval/adapter.py` is unchanged
 
 ---
 
@@ -408,6 +410,8 @@ Anyone can install agenteval with one command.
 - 2026-12-29: the first release is 0.1.0, because no real agent has used agenteval yet
 - 2026-12-29: the PyPI project belongs to the maintainer's own account, because it can move to an organisation later
 - 2026-12-29: the version is written in `src/agenteval/__init__.py`, because agenteval also runs from a copy that isn't installed
+- 2026-12-29: publishing to PyPI waits until after v1.0, because agenteval is used from a copy in the agent's repository
+- 2026-12-29: the PyPI name will be `agenteval-yaml`, because PyPI refuses `agenteval` as too close to `agent-eval`
 
 ## Risks
 
@@ -464,7 +468,7 @@ Anyone can install agenteval with one command.
 **8. Release**
 
 - [x] 8.1 One version and a changelog (#82)
-- [ ] 8.2 Publishing to PyPI (#82)
+- [x] 8.2 A built copy for the agent's repository (#237)
 
 ## Outcome
 
@@ -474,6 +478,7 @@ Anyone can install agenteval with one command.
 
 **After v1.0**
 
+- Publish to PyPI as `agenteval-yaml` (#82): the workflow is ready in the draft pull request #236
 - Test the Meta-Statistician with agenteval, in the D2 repository (#115): an adapter, and suites for GT-01 to GT-06
 - Record its tool calls and state once it has tools (#201)
 
@@ -484,7 +489,6 @@ Anyone can install agenteval with one command.
 
 **Small leftovers**
 
-- The README's links to other files won't work on its PyPI page: they need full addresses before 8.2
 - A run stopped with Ctrl-C can leave its container for up to a day
 - `run_plan` in `running/runner.py` is an unused stub
 - `usage` → `cost` is always missing, because runs record no prices
