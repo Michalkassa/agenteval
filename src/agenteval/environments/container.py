@@ -3,7 +3,8 @@
 The run's folder is made as in the temporary-folder environment. The container then sees
 three things: that folder, the only place whose writes outlive the run; the agent's code,
 read-only; and nothing at all where the eval folder, the results and `.git` are, since the
-tests can be read from any of them. Folders keep their host paths inside, so an adapter
+tests can be read from any of them. With `show:`, the listed files are all there is of the
+agent's code: a README can describe the tests too. Folders keep their host paths inside, so an adapter
 works the same with or without a container.
 
 agenteval and the adapter stay outside. The adapter starts the agent with
@@ -58,12 +59,12 @@ class ContainerEnvironment(TempDirEnvironment):
         _docker("version", "--format", "{{.Server.Version}}")
 
     def reset(self, test: Test) -> None:
-        hidden = self._hidden()
+        code = self._code()
         super().reset(test)
         self.bypassed = False
         self.workdir = self._folder().resolve()
         try:
-            self.container = _docker("run", *self._options(hidden), LIFETIME)
+            self.container = _docker("run", *self._options(code), LIFETIME)
         except SetupError:
             self.cleanup()
             raise
@@ -84,16 +85,49 @@ class ContainerEnvironment(TempDirEnvironment):
         finally:
             super().cleanup()
 
-    def _hidden(self) -> list[Path]:
-        """What the container shows as empty, inside the agent's code."""
+    def _secret(self) -> list[Path]:
+        """Where the tests can be read from."""
+        return [self.source_root, self.results, self.agent_root / ".git"]
+
+    def _code(self) -> list[str]:
+        """The mounts that show the agent's code: what `show` lists, or all but the secrets."""
+        if self.settings.show is not None:
+            shown = {self.agent_root / entry: self._shown(entry) for entry in self.settings.show}
+            return [_mount(source, "readonly", at=path) for path, source in sorted(shown.items())]
+        mounts = [_mount(self.agent_root, "readonly")]
         inside = [
             path
-            for path in (self.source_root, self.results, self.agent_root / ".git")
+            for path in self._secret()
             if path.is_relative_to(self.agent_root) and path.exists()
         ]
-        return [path for path in inside if not any(o in path.parents for o in inside)]
+        for path in inside:
+            if any(other in path.parents for other in inside):
+                continue
+            if path.is_dir():
+                mounts.append(f"--mount=type=tmpfs,dst={path},tmpfs-size=4096,readonly")
+            else:
+                mounts.append(f"--mount=type=bind,src={os.devnull},dst={path},readonly")
+        return mounts
 
-    def _options(self, hidden: list[Path]) -> list[str]:
+    def _shown(self, entry: str) -> Path:
+        """The file or folder an entry of `show` leads to, once links are followed."""
+
+        def refuse(why: str) -> SetupError:
+            return SetupError(f"container → show: {entry} {why}")
+
+        if Path(entry).is_absolute() or ".." in Path(entry).parts:
+            raise refuse("must be a path inside agent_root")
+        path = (self.agent_root / entry).resolve()
+        if not path.exists():
+            raise refuse(f"does not exist in {self.agent_root}")
+        for secret in map(Path.resolve, self._secret()):
+            if path.is_relative_to(secret) or secret.is_relative_to(path):
+                raise refuse(f"would show the agent {secret.name}, where its tests can be read")
+        if not path.is_relative_to(self.agent_root):
+            raise refuse("is a link that leads out of agent_root")
+        return path
+
+    def _options(self, code: list[str]) -> list[str]:
         missing = [name for name in self.settings.env if name not in os.environ]
         if missing:
             raise SetupError(f"container → env: {missing[0]} is not set on this machine")
@@ -107,21 +141,16 @@ class ContainerEnvironment(TempDirEnvironment):
             else "--network=none"
         )
         options += [f"--env={name}" for name in self.settings.env]  # the value stays off the line
-        options.append(_mount(self.agent_root, "readonly"))
-        for path in hidden:
-            if path.is_dir():
-                options.append(f"--mount=type=tmpfs,dst={path},tmpfs-size=4096,readonly")
-            else:
-                options.append(f"--mount=type=bind,src={os.devnull},dst={path},readonly")
         folder = self._folder()
-        options += [_mount(folder), f"--workdir={folder}", "--entrypoint=sleep"]
+        options += [*code, _mount(folder), f"--workdir={folder}", "--entrypoint=sleep"]
         return [*options, self.settings.image]
 
 
-def _mount(path: Path, *more: str) -> str:
-    if "," in str(path):
+def _mount(path: Path, *more: str, at: Path | None = None) -> str:
+    """Show `path` in the container, where it is on this machine unless `at` says otherwise."""
+    if "," in f"{path}{at}":
         raise SetupError(f"docker cannot mount {path}: its path has a comma")
-    return ",".join([f"--mount=type=bind,src={path},dst={path}", *more])
+    return ",".join([f"--mount=type=bind,src={path},dst={at or path}", *more])
 
 
 def _docker(*args: str) -> str:

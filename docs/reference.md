@@ -804,7 +804,7 @@ Every named check gets a score: pass, fail or error, a value and an explanation 
 | `entry` | The Python adapter, `python:module:Class` |
 | `tools` | Test-side tool names mapped to the agent's own names, so tests stay portable |
 | `config` | Handed to the adapter; `vary` can override any of it |
-| `container` | Runs the agent in a Docker container that can't see its tests: `image`, `network` (default false), `env` (9.6) |
+| `container` | Runs the agent in a Docker container that can't see its tests: `image`, `show` (default: all but the tests), `network` (default false), `env` (9.6) |
 | `limits` | `max_steps`, `max_tokens`, `max_seconds` |
 
 ```yaml
@@ -1239,12 +1239,17 @@ An agent that can find its tests or past results can pass without the skill bein
 ```yaml
 container:
   image: python:3.13-slim     # with everything the agent needs
+  show:                       # all it sees of agent_root; default: everything but the tests
+    - runner.py
+    - agents
   network: true               # default false; true to reach a model server
   env:                        # variables of this machine it may see, by name
     - OPENAI_API_KEY
 ```
 
 Each run gets a fresh container, removed afterwards. It sees the agent's code, read-only, and the run's folder, both at the paths they have on this machine. `eval/`, the results and `.git` look empty: the tests could be read from any of them. Only the run's folder keeps what is written; `/tmp` and `/dev/shm` go with the container. A model server on this machine is at `host.docker.internal`.
+
+**List what the agent needs in `show`.** The rest of a repository often describes its tests: a README with the pass criteria, unit tests of the adapter. With `show`, the container has only those files and folders, read-only, and nothing else of `agent_root` exists there, not even an empty `eval/`. An entry that would show the eval folder, the results or `.git`, also through a link, is an error before the agent starts. What the agent is given on purpose, such as its own prompts, can still give a test away.
 
 The adapter must start the agent with `env.command([...])`, which gives the same command back when there is no container, so one adapter does for both. An adapter that imports the agent runs it inside agenteval, where nothing is hidden; then `run` prints a warning. `agent_root` must not be the eval folder itself. Code judges and the adapter still run on this machine.
 

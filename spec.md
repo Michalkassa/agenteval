@@ -208,6 +208,8 @@ agenteval talks to the agent as a user would, and records everything it does.
 
 - `container:` in the agent file runs the agent in Docker. It sees its own code, read-only, and the run's folder. `eval/`, the results and `.git` look empty
   - Why: an agent that runs code could read its tests, even from the commit history
+- `show:` lists the only files of the agent's repository that the container has
+  - Why: a README can describe the tests too
 - There is no network unless `network: true`. Variables of this machine are passed only by name
 - When the adapter starts the agent outside the container, a warning says so
 - `run` and the report say when runs were not isolated. `require_container: true` in `agenteval.yaml` refuses them
@@ -440,7 +442,7 @@ Anyone can add agenteval to their agent's repository with one command.
 - [x] 3.2 Adapters (#31, #32, #35, #36, #145, #146, #148, #239)
 - [x] 3.3 Users (#50, #51, #239)
 - [x] 3.4 Runs (#34, #40–#47, #130, #136, #147)
-- [x] 3.5 Containers (#37, #144, #241)
+- [x] 3.5 Containers (#37, #144, #241, #242)
 - ~~OpenAI-compatible adapter (#33)~~
 
 **4. Judges**
