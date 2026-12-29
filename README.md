@@ -48,7 +48,9 @@ agenteval run tests/data-science-agent.yaml --repeats 5
 ## Add it to your agent's repository
 
 ```bash
-git submodule add https://github.com/Michalkassa/agenteval eval/agenteval
+git clone --depth 1 https://github.com/Michalkassa/agenteval eval/agenteval
+git -C eval/agenteval rev-parse HEAD > eval/agenteval/VERSION   # which version this copy is
+rm -rf eval/agenteval/.git                                      # a plain copy, committed with your code
 pip install -r eval/agenteval/requirements.txt
 python eval/agenteval validate          # checks the files in eval/
 ```
