@@ -862,7 +862,19 @@ skip   require no-overfitting  needs held-out tests: add --held-out
 
 With `require`, the rules decide the exit code: 0 when all pass, even if a run failed, and 1 when one fails or cannot be decided. A rule about `held_out` is skipped when held-out tests were left out. The exit code is also 1 when a planned run, or every run of a control agent, could not be set up, since no metric would show it. Without `require`, or when every rule was skipped, it is 0 when every run passed and every control was caught.
 
-Metric rules can also use `no_drop_vs: baseline/main` (no drop beyond `tolerance`, a number or `noise`) and `gap_to` (compare with another metric).
+Metric rules can also use `gap_to` (compare with another metric) and `no_drop_vs` (compare with a baseline):
+
+```yaml
+require:
+  no-regression:
+    metrics:
+      all:
+        pass_rate:
+          no_drop_vs: baseline/main
+          tolerance: noise
+```
+
+A baseline holds the metrics of a good run. `agenteval baseline <results> main` writes it to `baseline/main.json` in the project folder: a small file of numbers, committed with the tests, so CI needs no old results. `tolerance` is how far the metric may fall: a number (default 0), or `noise` for a `pass_rate`, which allows a drop that chance could explain: at most √((p₁ − l₁)² + (u₂ − p₂)²), with p₁ and l₁ the baseline's rate and its interval's lower end, and p₂ and u₂ this run's rate and upper end. Settings are matched by name, unless each has only one. No baseline, or no such metric in it, is an error, never a pass.
 
 ### 6.16 Judges: checks an LLM decides
 
@@ -1498,6 +1510,7 @@ require:
 | `agenteval run <workflow>` | Runs it; `--concurrency 4` runs four at once (default 1); `--tests`, `--tags`, `--vary agent.config.model=q8` narrow it; `--held-out` includes held-out tests |
 | `agenteval review <results>` | Review page: one run, each check in plain words |
 | `agenteval report <results>` | Builds the report; `--baseline <results>` compares it with an earlier run |
+| `agenteval baseline <results> [name]` | Keeps a run's metrics as `baseline/<name>.json` (default `main`) for `no_drop_vs` rules (6.15) |
 | `agenteval compare <a> <b>` | Paired comparison of two result sets, with significance: each check's pass rate before and after, over the runs of the same test, repeat and setting (the setting is ignored when each set has only one), and `better`, `worse` or `no clear difference` at p < 0.05. An error counts as not passed; control and smoke runs are left out; `--judge <word>` adds a compare judge's win rate (6.16) |
 | `agenteval replay <results> <run>` | Steps through one run's trace, event by event, then its checks: Enter for the next event, `q` to stop, `--all` for everything at once. A trace file, as the report links to, works in place of both; without a run it lists them. Opening a held-out run is written to the held-out log |
 

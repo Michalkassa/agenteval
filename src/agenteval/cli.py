@@ -334,6 +334,23 @@ def report(
 
 
 @app.command()
+def baseline(results: Path, name: Annotated[str, typer.Argument()] = "main") -> None:
+    """Keep a run's metrics as a baseline, for `no_drop_vs: baseline/<name>` rules."""
+    from agenteval.metrics.baseline import BaselineError, save_baseline
+    from agenteval.traces.store import StoreError
+
+    if not (_typed(results) / "runs.jsonl").is_file():
+        typer.echo(f"{results}: there is no results folder here.", err=True)
+        raise typer.Exit(1)
+    try:
+        path = save_baseline(_typed(results), Path.cwd(), name)
+    except (BaselineError, StoreError, OSError) as e:
+        typer.echo(f"{results}: {e}", err=True)
+        raise typer.Exit(1) from None
+    typer.echo(f"wrote {path.relative_to(Path.cwd())} from {results}")
+
+
+@app.command()
 def compare(a: Path, b: Path) -> None:
     """Paired comparison of two result sets, with significance."""
     from agenteval.metrics.stats import StatsError
