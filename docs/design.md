@@ -1120,7 +1120,12 @@ require:
           at_most: 0.1
 ```
 
-The **held-out log** records every run that included held-out tests and every time their traces were opened, with who and when.
+The **held-out log** records every run that included held-out tests and every time their traces were opened, with who and when. It is `held_out_log.jsonl` in the results folder. The entry for a run is written just before the held-out tests start, so a run cut short is there too:
+
+```json
+{"format": 1, "ran": ["basic/leakage/spots-leak-final"], "who": "ana", "at": "2026-12-29T17:00:00+00:00"}
+{"format": 1, "run": "basic/leakage/spots-leak-final#0", "test": "basic/leakage/spots-leak-final", "who": "ana", "at": "2026-12-29T17:20:00+00:00"}
+```
 
 ### 9.2 Control agents
 
@@ -1146,7 +1151,7 @@ Results are kept on disk and never overwritten. Each `agenteval run` writes a ne
 
 Beside the run folders, `judge-cache.jsonl` keeps the judge's replies for every run (6.16).
 
-A run's line is written last, so a run is saved whole or not at all, and saving a run id twice is refused. Every line carries a `format` number: an older agenteval refuses results in a newer format rather than misreading them. A stored run reads back exactly, so its checks can be evaluated again without running the agent. Opening a held-out run's trace is written to `held_out_log.jsonl`, with who opened it and when.
+A run's line is written last, so a run is saved whole or not at all, and saving a run id twice is refused. Every line carries a `format` number: an older agenteval refuses results in a newer format rather than misreading them. A stored run reads back exactly, so its checks can be evaluated again without running the agent. Running held-out tests, and opening one of their traces, is written to `held_out_log.jsonl`, with who and when (9.1).
 
 ### 9.6 Keeping the agent away from its tests
 

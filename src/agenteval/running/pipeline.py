@@ -123,8 +123,11 @@ def run_workflow(path: Path, options: RunOptions, echo: Echo = print) -> int:
         with lock:
             echo(text)
 
+    held_out = [test.id for test in loaded.plan.tests if test.held_out]
     outcomes: list[bool | None] = []
     for prefix, runs in (("smoke/", loaded.plan.smoke), ("", loaded.plan.runs)):
+        if held_out and not prefix:  # before they start, so a run cut short is logged too
+            store.log_held_out_run(held_out)
 
         def one(planned: PlannedRun, prefix: str = prefix) -> bool | None:
             return _one(
