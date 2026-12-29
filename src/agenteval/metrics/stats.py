@@ -86,6 +86,18 @@ def paired_test(a: Sequence[bool], b: Sequence[bool]) -> float:
     return min(1.0, 2 * tail)
 
 
+def holm(p_values: Sequence[float]) -> list[float]:
+    """p-values adjusted for testing several things at once (Holm's method), in the order
+    given: below 0.05 still means at most a 5% chance of any false finding among them."""
+    n = len(p_values)
+    adjusted = [0.0] * n
+    highest = 0.0
+    for rank, index in enumerate(sorted(range(n), key=lambda i: p_values[i])):
+        highest = max(highest, min(1.0, p_values[index] * (n - rank)))
+        adjusted[index] = highest
+    return adjusted
+
+
 def _check_counts(n: int, c: int, k: int) -> None:
     if not 0 <= c <= n:
         raise StatsError(f"{c} passes is not between 0 and {n}")

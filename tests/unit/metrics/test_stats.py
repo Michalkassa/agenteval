@@ -8,6 +8,7 @@ from agenteval.metrics.stats import (
     StatsError,
     bootstrap_interval,
     cohen_kappa,
+    holm,
     paired_test,
     pass_all_k,
     pass_at_k,
@@ -60,6 +61,22 @@ def test_paired_test() -> None:
     assert paired_test(a, b) == pytest.approx(20 / 512)
     assert paired_test(a, a) == 1.0
     assert paired_test([True, False], [False, True]) == 1.0
+
+
+@pytest.mark.parametrize(
+    ("p_values", "adjusted"),
+    [
+        ([], []),
+        ([0.02], [0.02]),
+        ([0.01, 0.04, 0.03], [0.03, 0.06, 0.06]),  # 0.04 * 1 is raised to 0.03 * 2
+        ([0.6, 0.01, 0.5], [1.0, 0.03, 1.0]),  # 0.5 * 2, and 0.6 * 1 is raised to it
+        ([0.7, 0.8], [1.0, 1.0]),  # 0.7 * 2 is capped
+    ],
+)
+def test_holm_adjusts_p_values_in_the_order_given(
+    p_values: list[float], adjusted: list[float]
+) -> None:
+    assert holm(p_values) == pytest.approx(adjusted)
 
 
 def test_bootstrap_is_seeded_and_sensible() -> None:
