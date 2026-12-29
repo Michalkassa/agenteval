@@ -6,7 +6,7 @@
         traces/<run>.jsonl        the trace: a header line, then one line per event
         files/<run>/<path>        the files the agent left
         start/<run>/<path>        the files it started with, for changed/unchanged
-        held_out_log.jsonl        who opened a held-out run's trace, and when
+        held_out_log.jsonl        who ran held-out tests or opened their traces, and when
 
 Every line carries `format`, so a later agenteval can read old results and an
 older one refuses results it does not understand. A run's line goes into
@@ -142,6 +142,10 @@ class ResultsStore:
         except (ValueError, KeyError, TypeError) as e:
             raise StoreError(f"{path}: cannot read when the results were made: {e}") from None
 
+    def log_held_out_run(self, tests: list[str], *, who: str | None = None) -> None:
+        """Write to the held-out log that these held-out tests are being run (9.1)."""
+        self._log({"ran": tests}, who)
+
     def held_out_log(self) -> list[dict[str, Any]]:
         path = self.root / "held_out_log.jsonl"
         if not path.exists():
@@ -194,10 +198,12 @@ class ResultsStore:
         )
 
     def _log_held_out(self, run: Run, who: str | None) -> None:
+        self._log({"run": run.id, "test": run.test.id}, who)
+
+    def _log(self, what: dict[str, Any], who: str | None) -> None:
         entry = {
             "format": FORMAT,
-            "run": run.id,
-            "test": run.test.id,
+            **what,
             "who": who or _user(),
             "at": self.clock().isoformat(timespec="seconds"),
         }

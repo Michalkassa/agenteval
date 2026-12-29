@@ -196,6 +196,32 @@ def test_opening_a_held_out_trace_is_logged(store: ResultsStore) -> None:
     ]
 
 
+def test_running_held_out_tests_is_logged_alongside_opening_them(store: ResultsStore) -> None:
+    store.save_run(make_run("final", held_out=True))
+    store.log_held_out_run(["s/b", "s/a"], who="sam")
+    store.load_trace("final", who="reviewer-1")
+    at = "2026-12-08T12:00:00+00:00"
+    assert store.held_out_log() == [
+        {"format": FORMAT, "ran": ["s/b", "s/a"], "who": "sam", "at": at},
+        {
+            "format": FORMAT,
+            "run": "final",
+            "test": "meta-statistician-basic/leakage/spots-leak",
+            "who": "reviewer-1",
+            "at": at,
+        },
+    ]
+
+
+def test_a_held_out_run_is_logged_under_the_login_name_by_default(
+    store: ResultsStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("LOGNAME", "sam")
+    store.log_held_out_run(["s/a"])
+    [entry] = store.held_out_log()
+    assert entry["who"] == "sam"
+
+
 def test_an_unknown_run_is_an_error(store: ResultsStore) -> None:
     with pytest.raises(StoreError, match="there is no run 'nope'"):
         store.load_trace("nope")
