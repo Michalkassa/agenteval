@@ -1449,7 +1449,7 @@ require:
 | `agenteval review <results>` | Review page: one run, each check in plain words |
 | `agenteval report <results>` | Builds the report |
 | `agenteval compare <a> <b>` | Paired comparison of two result sets, with significance; `--judge <word>` adds a compare judge's win rate (6.16) |
-| `agenteval replay <run>` | Steps through one run's trace, message by message |
+| `agenteval replay <results> <run>` | Steps through one run's trace, event by event, then its checks: Enter for the next event, `q` to stop, `--all` for everything at once. A trace file, as the report links to, works in place of both; without a run it lists them. Opening a held-out run is written to the held-out log |
 
 Every command finds the project folder the same way: `--project`, or the nearest `agenteval.yaml` from the folder it runs in upward (or in `eval/` below it), or, when run as `python eval/agenteval`, the folder holding that copy (4.3). Results go to the project's `results` folder.
 
