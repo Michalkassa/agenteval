@@ -15,7 +15,8 @@ from unit.reporting.test_compare import save
 def test_the_report_is_written_with_the_comparison(tmp_path: Path, first: int) -> None:
     before, after = save(tmp_path, 10, leak=[True]), save(tmp_path, 11, first=first, leak=[True])
     result = CliRunner().invoke(app, ["report", str(after), "--baseline", str(before)])
-    assert (result.exit_code, result.stdout) == (0, f"Report: {after / 'report.md'}\n")
+    shown = f"Report: {after / 'report.md'}\nHTML: {after / 'report.html'}\n"
+    assert (result.exit_code, result.stdout) == (0, shown)
     assert f"\n## Compared with {before.name}\n" in (after / "report.md").read_text("utf-8")
 
 
