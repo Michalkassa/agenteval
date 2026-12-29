@@ -821,7 +821,7 @@ limits:
 | `persona` | For `llm` users |
 | `max_turns` | Ends long conversations |
 
-An `llm` user must have a `persona`; a `scripted` user has `replies` and no `persona`.
+An `llm` user must have a `persona`; a `scripted` user has `replies` and no `persona`. The model that plays an `llm` user is the user file's `model`, or else the judge's, on the judge's server (6.16), and never the agent's own: `agenteval validate` refuses that. It opens with the test's input message, or its own when the test has none. After that it sees the persona and the messages so far, never the checks or the agent's tool calls, and answers with its next message, or says it is done, which ends the run, as `max_turns` does. A model that can't be asked, or gives no usable reply, is an `error` event in the run.
 
 A scripted user opens with the test's input message. After each turn of the agent, it sends the first reply whose `when` matches the agent's latest event. When no reply matches, or the user has spoken `max_turns` times, the run ends. Answering an `approval_request` with `approve` or `refuse` also records an `approval_granted` or `approval_refused` event.
 
@@ -861,6 +861,8 @@ skip   require no-overfitting  needs held-out tests: add --held-out
 ```
 
 With `require`, the rules decide the exit code: 0 when all pass, even if a run failed, and 1 when one fails or cannot be decided. A rule about `held_out` is skipped when held-out tests were left out. The exit code is also 1 when a planned run, or every run of a control agent, could not be set up, since no metric would show it. Without `require`, or when every rule was skipped, it is 0 when every run passed and every control was caught.
+
+**In CI.** `agenteval ci` writes `.github/workflows/agenteval-<name>.yml` in the agent's repository for each workflow whose `when` starts it: `schedule` becomes a cron trigger, `manual` a button, and `changes` a push that touches those paths. The job installs agenteval from the eval folder's copy, runs the workflow, so a failed `require` rule fails the job, and keeps the results folder either way. It can only read the repository. The judge's key comes from the repository secret named like `api_key_env`. A file the command did not write is never replaced. A judge or agent model must be reachable from the runner; the job starts none.
 
 Metric rules can also use `gap_to` (compare with another metric) and `no_drop_vs` (compare with a baseline):
 
@@ -1521,6 +1523,7 @@ require:
 | `agenteval report <results>` | Builds the report; `--baseline <results>` compares it with an earlier run |
 | `agenteval baseline <results> [name]` | Keeps a run's metrics as `baseline/<name>.json` (default `main`) for `no_drop_vs` rules (6.15) |
 | `agenteval compare <a> <b>` | Paired comparison of two result sets, with significance: each check's pass rate before and after, over the runs of the same test, repeat and setting (the setting is ignored when each set has only one), and `better`, `worse` or `no clear difference` at p < 0.05. An error counts as not passed; control and smoke runs are left out; `--judge <word>` adds a compare judge's win rate (6.16) |
+| `agenteval ci` | Writes a GitHub Actions file for each workflow with a `when` (6.15) |
 | `agenteval replay <results> <run>` | Steps through one run's trace, event by event, then its checks: Enter for the next event, `q` to stop, `--all` for everything at once. A trace file, as the report links to, works in place of both; without a run it lists them. Opening a held-out run is written to the held-out log |
 
 Every command finds the project folder the same way: `--project`, or the nearest `agenteval.yaml` from the folder it runs in upward (or in `eval/` below it), or, when run as `python eval/agenteval`, the folder holding that copy (4.3). Results go to the project's `results` folder.

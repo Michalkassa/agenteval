@@ -275,6 +275,23 @@ def run(
 
 
 @app.command()
+def ci() -> None:
+    """Write a GitHub Actions file for each workflow with a `when`."""
+    from agenteval.ci import CIError, write_ci
+    from agenteval.language.loader import LoadError
+
+    try:
+        done = write_ci(Path.cwd())
+    except (CIError, LoadError, OSError) as e:
+        typer.echo(str(e), err=True)
+        raise typer.Exit(1) from None
+    for path in done.written:
+        typer.echo(f"wrote {path}")
+    for path, why in done.left_out:
+        typer.echo(f"left out {path}: {why}")
+
+
+@app.command()
 def review(
     results: Path,
     reviewer: Annotated[
