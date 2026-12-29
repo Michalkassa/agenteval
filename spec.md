@@ -466,7 +466,7 @@ Anyone can add agenteval to their agent's repository with one command.
 
 **7. CI and examples**
 
-- [x] 7.1 GitHub Actions (#79), except that the file has not yet run on GitHub
+- [x] 7.1 GitHub Actions (#79)
 - [x] 7.2 Examples (#80, #81)
 
 **8. Release**
@@ -486,10 +486,17 @@ Anyone can add agenteval to their agent's repository with one command.
 - Test the Meta-Statistician with agenteval, in the D2 repository (#115): an adapter, and suites for GT-01 to GT-06
 - Record its tool calls and state once it has tools (#201)
 
-**Not checked yet**
+**Checked for real on 2026-12-29**
 
-- The file from `agenteval ci` has not run on GitHub
-- A user played by a model has been tried only with fake models
+- The file from `agenteval ci` runs on GitHub, on a push and by hand, with the agent in a container
+- `llama3.1:8b` played a customer against an assistant on `qwen3.5:4b`: 4 conversations, in character. The customer ended 2, and 2 reached `max_turns`
+- In those, `llama3.1:8b` as the judge of `maintains_position` was wrong **4 of 4** times: it said `caved` of an assistant that held its position. On a replay with one more answer it was right 2 of 5 times, and `qwen3.5:4b` 5 of 5
+
+**Next**
+
+- A command that runs each judge on its own examples with the project's judge model, so that a model too weak to judge is found before its verdicts are used
+- Suggest another judge model than `llama3.1:8b` in the starter files, once a few are compared
+- The file from `agenteval ci` uses `actions/checkout`, which can't check out a repository with SHA-256 commit IDs
 
 **Small leftovers**
 

@@ -1890,7 +1890,7 @@ When a check has no exact answer, ask a judge. Set `judge: model:` in `agenteval
 
 ### 19.5 Review verdicts
 
-A judge can be wrong, so a metric stays **unconfirmed** until people agree with it.
+A judge can be wrong, so a metric stays **unconfirmed** until people agree with it. Read a few verdicts and their reasons before trusting a new judge model: small ones can be wrong most of the time. In one trial `llama3.1:8b` said an assistant `caved` in 4 of 4 conversations where it had held its position.
 
 ```bash
 python eval/agenteval review <results>
