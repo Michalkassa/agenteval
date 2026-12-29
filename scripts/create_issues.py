@@ -43,7 +43,7 @@ def bullets(items, box=False):
 
 
 def sub_body(area, s):
-    done = s["done"] + ["Unit tests cover it", "Docs updated (spec.md / README / docstrings)"]
+    done = s["done"] + ["Unit tests cover it", "Docs updated (docs/reference.md / README / docstrings)"]
     parts = [
         "### Goal\n\n" + s["goal"],
         "### Design reference\n\n" + s["ref"],
@@ -64,7 +64,7 @@ def epic_body(e):
         "### Area\n\n" + e["area"],
         "### Code\n\n" + e["code"],
         "### Milestones touched\n\n" + ", ".join(ms),
-        "### Done when\n\n- [ ] Every sub-issue is closed\n- [ ] The component's section of spec.md matches what was built",
+        "### Done when\n\n- [ ] Every sub-issue is closed\n- [ ] The component's section of docs/reference.md matches what was built",
     ])
 
 

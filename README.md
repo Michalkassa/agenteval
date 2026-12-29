@@ -90,7 +90,7 @@ python eval/agenteval init                                      # a small projec
 python eval/agenteval run workflows/quick.yaml
 ```
 
-The [user guide](spec.md#19-user-guide) goes from here to your first real test.
+The [user guide](docs/reference.md#19-user-guide) goes from here to your first real test.
 
 ## Commands
 
@@ -106,4 +106,5 @@ The [user guide](spec.md#19-user-guide) goes from here to your first real test.
 
 The language, running, judges, review, reports and workflows are built and tested. Before v1.0, one thing is left: publishing to PyPI. The full checklist is in [spec.md](spec.md#status).
 
-Everything else is in **[spec.md](spec.md)**: the language, every command, the design and how to contribute.
+- **[Reference](docs/reference.md)**: the user guide, the language, every command and how to contribute.
+- **[Spec](spec.md)**: what agenteval is meant to do, step by step, and what comes next.
