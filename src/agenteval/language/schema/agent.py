@@ -15,6 +15,9 @@ class ContainerSettings(Strict):
 
     image: str
     """The Docker image, holding what the agent needs to run."""
+    show: list[str] | None = None
+    """The only files and folders of the agent's repository that the container sees, from
+    `agent_root`. Default: all of it but the eval folder, the results and `.git`."""
     network: bool = False
     """Whether the agent can reach the network, such as a model server."""
     env: list[str] = Field(default_factory=list)

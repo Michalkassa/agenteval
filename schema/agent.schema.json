@@ -10,6 +10,22 @@
           "title": "Image",
           "type": "string"
         },
+        "show": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The only files and folders of the agent's repository that the container sees, from\n`agent_root`. Default: all of it but the eval folder, the results and `.git`.",
+          "title": "Show"
+        },
         "network": {
           "default": false,
           "description": "Whether the agent can reach the network, such as a model server.",
