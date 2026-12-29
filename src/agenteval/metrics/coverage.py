@@ -11,11 +11,14 @@ from agenteval.core.types import Run
 
 @dataclass
 class CoverageRow:
+    """How often one check passed, failed and errored on the real agent, in every setting,
+    and failed on control agents."""
+
     check: str
-    passed: int
-    failed: int
-    errored: int
-    control_failed: int
+    passed: int = 0
+    failed: int = 0
+    errored: int = 0
+    control_failed: int = 0
 
     @property
     def never_failed(self) -> bool:
@@ -36,7 +39,20 @@ class ControlResult:
 
 
 def coverage(runs: list[Run]) -> list[CoverageRow]:
-    raise NotImplementedError
+    """One row per check, in the order first seen."""
+    rows: dict[str, CoverageRow] = {}
+    for run in runs:
+        for score in run.scores:
+            row = rows.setdefault(score.check, CoverageRow(score.check))
+            if run.is_control:
+                row.control_failed += score.passed is False
+            elif score.passed is None:
+                row.errored += 1
+            elif score.passed:
+                row.passed += 1
+            else:
+                row.failed += 1
+    return list(rows.values())
 
 
 def controls(runs: list[Run]) -> list[ControlResult]:

@@ -1147,7 +1147,18 @@ A subject that does not exist in the run (a file never written, a state path the
 
 ### 9.4 Coverage
 
-One row per check: how often it passed, failed and errored, across real runs and controls. A check that never failed anywhere is flagged as probably testing nothing (`metrics` → `coverage` → `never_failed`).
+One row per check: how often it passed, failed and errored, across real runs and controls. A check that never failed anywhere is flagged as probably testing nothing. An error is not a failure. The report's *Coverage* section:
+
+```
+| Check | Passed | Failed | Errors | Failed on controls |
+| --- | --- | --- | --- | --- |
+| names-the-leak | 2 | 1 | 0 | 1 |
+| polite | 3 | 0 | 0 | 0 |
+
+Never failed, so probably testing nothing: polite.
+```
+
+`metrics` → `coverage` → `never_failed` is the list of those checks, so `never_failed: count: equals: 0` in `require` refuses them.
 
 ### 9.5 The run record
 
