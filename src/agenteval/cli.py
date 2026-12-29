@@ -333,9 +333,46 @@ def compare(a: Path, b: Path) -> None:
 
 
 @app.command()
-def replay(run_path: Path) -> None:
-    """Step through one run's trace, message by message."""
-    _todo("replay")
+def replay(
+    path: Annotated[Path, typer.Argument(help="A results folder, or a trace file in one.")],
+    run_id: Annotated[
+        str | None, typer.Argument(help="The run to show; leave it out to list the runs.")
+    ] = None,
+    everything: Annotated[
+        bool, typer.Option("--all", help="Show it all without stopping.")
+    ] = False,
+) -> None:
+    """Step through one run's trace, event by event."""
+    import sys
+    from urllib.parse import unquote
+
+    from agenteval.reporting.replay import replay as show
+    from agenteval.traces.store import ResultsStore, StoreError
+
+    results = _typed(path)
+    if results.is_file() and results.parent.name == "traces":
+        results, run_id = results.parent.parent, unquote(results.stem)
+    if not (results / "runs.jsonl").is_file():
+        typer.echo(f"{path}: there is no results folder or trace here.", err=True)
+        raise typer.Exit(1)
+    stops = not everything and sys.stdin.isatty() and sys.stdout.isatty()
+    try:
+        if run_id is None:
+            for run in ResultsStore(results).load_runs():
+                typer.echo(run.id)
+        else:
+            show(results, run_id, typer.echo, _more if stops else None)
+    except (StoreError, OSError) as e:
+        typer.echo(f"{path}: {e}", err=True)
+        raise typer.Exit(1) from None
+
+
+def _more() -> bool:
+    """Wait for Enter before the next event; `q` stops."""
+    try:
+        return input("Enter for the next event, q to stop: ").strip().lower() != "q"
+    except EOFError:
+        return False
 
 
 @app.command("schema")
