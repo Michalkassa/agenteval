@@ -15,7 +15,7 @@ body:
     id: design
     attributes:
       label: Design reference
-      description: The section of spec.md this implements, if any.
+      description: The step in spec.md this implements, if any.
       placeholder: "§6.10 Events, order and timing"
   - type: dropdown
     id: area
@@ -53,7 +53,7 @@ body:
     attributes:
       label: Behaviour to test
       description: >-
-        The specification the failing tests are written from (spec.md, section 20): inputs and
+        The specification the failing tests are written from (docs/reference.md, section 20): inputs and
         what comes out, edge cases, and errors. Requirements only, not how to build it.
       placeholder: |
         - `output: judge: Polite` and the judge's verdict `pass` → the check passes
@@ -70,7 +70,7 @@ body:
         - [ ] ...
         - [ ] RED: failing tests for each behaviour above, approved before any code is written
         - [ ] GREEN: code makes the approved tests pass without changing them; full suite green
-        - [ ] Docs updated (spec.md and its Status list / README / docstrings)
+        - [ ] Docs updated (Status in spec.md / docs/reference.md / README)
     validations:
       required: true
   - type: textarea
