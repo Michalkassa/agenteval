@@ -39,17 +39,20 @@ def build(
     out: Path | None = None,
     baseline: Path | None = None,
     now: datetime | None = None,
+    preferred: str | None = None,
 ) -> Path:
     """Write the report for a results folder; `out` defaults to `report.md` inside it.
 
-    `now` decides which review deadlines have passed; default the current time."""
+    `now` decides which review deadlines have passed; default the current time. `preferred`
+    is a compare judge's win rate against the baseline, as a section of its own."""
     out = out or results / REPORT
     store = ResultsStore(results)
     runs = store.load_runs()
     verdicts = load(results)
     text = render(results.name, runs, verdicts)
     if baseline is not None:
-        text = text.replace("\n## Summary\n", _compared(baseline, runs) + "\n## Summary\n", 1)
+        before = _compared(baseline, runs) + (f"\n{preferred}" if preferred else "")
+        text = text.replace("\n## Summary\n", before + "\n## Summary\n", 1)
     if runs:
         text += _review(runs, verdicts, store.made(), now or datetime.now(UTC))
     text += _held_out_log(store.held_out_log())

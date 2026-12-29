@@ -1525,7 +1525,7 @@ require:
 | `agenteval plan <workflow>` | Shows runs and review load without running; takes the same options as `run` |
 | `agenteval run <workflow>` | Runs it; `--concurrency 4` runs four at once (default 1); `--tests`, `--tags`, `--vary agent.config.model=q8` narrow it; `--held-out` includes held-out tests |
 | `agenteval review <results>` | Review page: one run, each check in plain words |
-| `agenteval report <results>` | Builds the report; `--baseline <results>` compares it with an earlier run |
+| `agenteval report <results>` | Builds the report; `--baseline <results>` compares it with an earlier run, and `--judge <word>` beside it adds a compare judge's win rate, the earlier run first (6.16) |
 | `agenteval baseline <results> [name]` | Keeps a run's metrics as `baseline/<name>.json` (default `main`) for `no_drop_vs` rules (6.15) |
 | `agenteval compare <a> <b>` | Paired comparison of two result sets, with significance: each check's pass rate before and after, over the runs of the same test, repeat and setting (the setting is ignored when each set has only one), and `better`, `worse` or `no clear difference` at p < 0.05. An error counts as not passed; control and smoke runs are left out; `--judge <word>` adds a compare judge's win rate (6.16) |
 | `agenteval ci` | Writes a GitHub Actions file for each workflow with a `when` (6.15) |

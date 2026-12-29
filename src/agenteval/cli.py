@@ -337,21 +337,32 @@ def report(
     baseline: Annotated[
         Path | None, typer.Option(help="Another results folder to compare with.")
     ] = None,
+    judge: Annotated[
+        str | None,
+        typer.Option(help="A compare judge word, to say whose answers are better."),
+    ] = None,
 ) -> None:
     """Write `report.md` and `report.html` for a results folder and say where they are."""
+    from agenteval.metrics.stats import StatsError
     from agenteval.reporting.html import build as build_html
     from agenteval.reporting.markdown import build
     from agenteval.traces.store import StoreError
 
+    if judge is not None and baseline is None:
+        typer.echo("--judge compares with an earlier run: add --baseline <results>.", err=True)
+        raise typer.Exit(1)
     if baseline is not None and not (_typed(baseline) / "runs.jsonl").is_file():
         typer.echo(f"{baseline}: there is no results folder here.", err=True)
         raise typer.Exit(1)
     against = _typed(baseline) if baseline is not None else None
     try:
-        written = build(_typed(results), baseline=against)
+        preferred = None
+        if judge is not None and against is not None:
+            preferred = _preferred(judge, against, _typed(results))
+        written = build(_typed(results), baseline=against, preferred=preferred)
         typer.echo(f"Report: {written}")
         typer.echo(f"HTML: {build_html(_typed(results), written)}")
-    except (StoreError, OSError) as e:
+    except (StatsError, StoreError, OSError) as e:
         typer.echo(f"{results}: {e}", err=True)
         raise typer.Exit(1) from None
 
@@ -383,25 +394,31 @@ def compare(
 ) -> None:
     """Paired comparison of two result sets, with significance."""
     from agenteval.metrics.stats import StatsError
-    from agenteval.metrics.win_rate import win_rate
     from agenteval.reporting.compare import compare as build
-    from agenteval.reporting.compare import preference
-    from agenteval.traces.store import ResultsStore, StoreError
+    from agenteval.traces.store import StoreError
 
     for path in (a, b):
         if not (_typed(path) / "runs.jsonl").is_file():
             typer.echo(f"{path}: there is no results folder here.", err=True)
             raise typer.Exit(1)
     try:
-        asked = _compare_judge(judge) if judge is not None else None  # before any output
-        text = build(_typed(a), _typed(b))
-        if judge is not None and asked is not None:
-            runs = [ResultsStore(_typed(path)).load_runs() for path in (a, b)]
-            text += "\n" + preference(judge, win_rate(runs[0], runs[1], *asked))
+        preferred = _preferred(judge, _typed(a), _typed(b)) if judge is not None else None
+        text = build(_typed(a), _typed(b)) + (f"\n{preferred}" if preferred else "")
         typer.echo(text, nl=False)
     except (StatsError, StoreError, OSError) as e:
         typer.echo(str(e), err=True)
         raise typer.Exit(1) from None
+
+
+def _preferred(word: str, a: Path, b: Path) -> str:
+    """The section saying whose answers the compare judge `word` prefers."""
+    from agenteval.metrics.win_rate import win_rate
+    from agenteval.reporting.compare import preference
+    from agenteval.traces.store import ResultsStore
+
+    judge, service = _compare_judge(word)
+    runs = [ResultsStore(path).load_runs() for path in (a, b)]
+    return preference(word, win_rate(runs[0], runs[1], judge, service))
 
 
 def _compare_judge(word: str) -> tuple[dict[str, Any], JudgeService]:
