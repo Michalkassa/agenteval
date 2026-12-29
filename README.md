@@ -60,7 +60,7 @@ pass   require every-critical-check  metrics: critical: pass_rate: equals 1.0
 pass   require controls-caught  metrics: controls: caught: equals 1.0
 ```
 
-Each run also writes a report, `report.md` and `report.html`, with intervals, coverage, controls and the worst failures. More projects are in [examples](examples): a [chat assistant](examples/chat-assistant) under pressure and a [data-science team](examples/meta-statistician).
+Each run also writes a report, `report.md` and `report.html`, with intervals, coverage, controls and the worst failures. More projects are in [examples](https://github.com/Michalkassa/agenteval/tree/main/examples): a [chat assistant](https://github.com/Michalkassa/agenteval/tree/main/examples/chat-assistant) under pressure and a [data-science team](https://github.com/Michalkassa/agenteval/tree/main/examples/meta-statistician).
 
 ## What you get
 
@@ -90,7 +90,7 @@ python eval/agenteval init                                      # a small projec
 python eval/agenteval run workflows/quick.yaml
 ```
 
-The [user guide](docs/reference.md#19-user-guide) goes from here to your first real test.
+The [user guide](https://github.com/Michalkassa/agenteval/blob/main/docs/reference.md#19-user-guide) goes from here to your first real test.
 
 ## Commands
 
@@ -104,7 +104,7 @@ The [user guide](docs/reference.md#19-user-guide) goes from here to your first r
 
 ## Status
 
-The language, running, judges, review, reports and workflows are built and tested. Before v1.0, one thing is left: publishing to PyPI. The full checklist is in [spec.md](spec.md#status).
+The language, running, judges, review, reports and workflows are built and tested. Before v1.0, one thing is left: publishing to PyPI. The full checklist is in [spec.md](https://github.com/Michalkassa/agenteval/blob/main/spec.md#status).
 
-- **[Reference](docs/reference.md)**: the user guide, the language, every command and how to contribute.
-- **[Spec](spec.md)**: what agenteval is meant to do, step by step, and what comes next.
+- **[Reference](https://github.com/Michalkassa/agenteval/blob/main/docs/reference.md)**: the user guide, the language, every command and how to contribute.
+- **[Spec](https://github.com/Michalkassa/agenteval/blob/main/spec.md)**: what agenteval is meant to do, step by step, and what comes next.
