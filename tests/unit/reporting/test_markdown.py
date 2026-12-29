@@ -95,7 +95,7 @@ def eval_folder(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Pat
 def test_run_writes_the_report_and_report_rewrites_it(eval_folder: Path) -> None:
     result = CliRunner().invoke(app, ["run", "workflows/quick.yaml"])
     [results] = [p for p in (eval_folder / "results").iterdir() if p.is_dir()]
-    assert result.output.splitlines()[-1] == f"Report: {results / 'report.md'}"
+    assert result.output.splitlines()[-2] == f"Report: {results / 'report.md'}"
     (results / "report.md").unlink()
     again = CliRunner().invoke(app, ["report", f"results/{results.name}"])
     assert again.exit_code == 0 and (results / "report.md").exists()
