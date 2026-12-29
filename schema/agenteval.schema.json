@@ -942,6 +942,12 @@
           "description": "A random marker planted in the tests and results. A run whose trace or files hold\nit read them, and is marked contaminated (design 9.6). `agenteval init` writes one.",
           "title": "Canary"
         },
+        "require_container": {
+          "default": false,
+          "description": "Refuse every run whose agent does not run in a container, where it could read its\ntests (design 9.6).",
+          "title": "Require Container",
+          "type": "boolean"
+        },
         "judge": {
           "anyOf": [
             {
