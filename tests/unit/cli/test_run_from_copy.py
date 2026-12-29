@@ -42,7 +42,7 @@ def run(*args: str, cwd: Path) -> subprocess.CompletedProcess[str]:
 def test_python_eval_agenteval_checks_the_eval_folder(agent_repo: Path, tmp_path: Path) -> None:
     for cwd, copy in [(agent_repo, "eval/agenteval"), (tmp_path, "my-agent/eval/agenteval")]:
         result = run(copy, "validate", cwd=cwd)
-        assert (result.returncode, result.stdout) == (0, "No problems in 7 files.\n"), result.stderr
+        assert (result.returncode, result.stdout) == (0, "No problems in 8 files.\n"), result.stderr
 
 
 def test_project_still_wins(agent_repo: Path, tmp_path: Path) -> None:
