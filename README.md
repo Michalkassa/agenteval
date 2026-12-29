@@ -82,11 +82,10 @@ Each run also writes a report, `report.md` and `report.html`, with intervals, co
 agenteval lives in one folder, `eval/`, in your agent's repository. The only Python you write is a small adapter.
 
 ```bash
-git clone --depth 1 https://github.com/Michalkassa/agenteval eval/agenteval
-git -C eval/agenteval rev-parse HEAD > eval/agenteval/VERSION   # which version this copy is
-rm -rf eval/agenteval/.git                                      # a plain copy, committed with your code
+git clone --depth 1 https://github.com/Michalkassa/agenteval ../agenteval
+python ../agenteval/scripts/build.py eval          # writes eval/agenteval: only what is needed to run
 pip install -r eval/agenteval/requirements.txt
-python eval/agenteval init                                      # a small project that already runs
+python eval/agenteval init                         # a small project that already runs
 python eval/agenteval run workflows/quick.yaml
 ```
 
@@ -104,7 +103,7 @@ The [user guide](docs/reference.md#19-user-guide) goes from here to your first r
 
 ## Status
 
-The language, running, judges, review, reports and workflows are built and tested. Before v1.0, one thing is left: publishing to PyPI. The full checklist is in [spec.md](spec.md#status).
+The language, running, judges, review, reports and workflows are built and tested. agenteval is copied into your repository for now; publishing to PyPI comes after v1.0. The full checklist is in [spec.md](spec.md#status).
 
 - **[Reference](docs/reference.md)**: the user guide, the language, every command and how to contribute.
 - **[Spec](spec.md)**: what agenteval is meant to do, step by step, and what comes next.
